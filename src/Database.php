@@ -3,7 +3,7 @@
 final class Database
 {
     /** Bump when the schema changes, and add a migrateToVn() step. */
-    const SCHEMA_VERSION = 2;
+    const SCHEMA_VERSION = 3;
 
     /** @var PDO|null */
     private static $pdo = null;
@@ -36,9 +36,14 @@ final class Database
 
     private static function upgrade(PDO $pdo, int $version): void
     {
-        // Version 1 never set user_version; recognise it by a sets table without collection_id.
-        if ($version === 0 && self::tableExists($pdo, 'sets') && !self::columnExists($pdo, 'sets', 'collection_id')) {
-            self::migrateToV2($pdo);
+        // A database from before version 3 still has the LEGO-only `sets` table.
+        if (self::tableExists($pdo, 'sets')) {
+            self::backup($pdo, $version);
+            // Version 1 never set user_version; recognise it by a sets table without collection_id.
+            if ($version === 0 && !self::columnExists($pdo, 'sets', 'collection_id')) {
+                self::migrateToV2($pdo);
+            }
+            self::migrateToV3($pdo);
         }
         $sql = file_get_contents(TC_SCHEMA_PATH);
         if ($sql === false) {
@@ -113,6 +118,168 @@ final class Database
             $pdo->exec('ROLLBACK');
             throw $e;
         }
+    }
+
+    /**
+     * A complete copy of the database next to it, e.g. bricks.v2-backup-20261128-153000.db,
+     * taken before an upgrade changes anything. If the copy can't be made, the upgrade
+     * doesn't run. A copy another request already made this second counts.
+     */
+    private static function backup(PDO $pdo, int $version): void
+    {
+        $base = preg_replace('/\.(db|sqlite3?)$/i', '', TC_DB_PATH);
+        $file = $base . '.v' . max(1, $version) . '-backup-' . gmdate('Ymd-His') . '.db';
+        if (is_file($file)) {
+            return;
+        }
+        try {
+            $st = $pdo->prepare('VACUUM INTO :f');
+            $st->execute([':f' => $file]);
+        } catch (Throwable $e) {
+            if (!is_file($file)) {
+                throw new RuntimeException('Couldn\'t back up the database before upgrading it, so it was left as it was: ' . $e->getMessage());
+            }
+        }
+    }
+
+    /**
+     * Version 3 makes the catalog work for any kind of thing, not just LEGO sets:
+     * - collections get a kind ('lego' for every existing one)
+     * - sets become items: set_num -> identifier, name -> title, and theme, subtheme
+     *   and num_parts move into the details JSON. Ids are kept.
+     * - capture_items: kind ('barcode'|'set') becomes input_type ('barcode'|'identifier');
+     *   kind now names the kind of thing; set fields move the same way as for items
+     * - set_cache becomes lookup_cache (kind 'lego'); barcode_map gains a kind;
+     *   themes becomes lego_themes
+     * All in one transaction: it either completes or changes nothing.
+     */
+    private static function migrateToV3(PDO $pdo): void
+    {
+        $legoDetails = "json_object('theme', theme, 'subtheme', subtheme, 'num_parts', num_parts)";
+        $pdo->exec('PRAGMA foreign_keys = OFF');
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            if (!self::tableExists($pdo, 'sets')) {
+                $pdo->exec('COMMIT'); // another request finished the upgrade while we waited
+                return;
+            }
+
+            if (!self::columnExists($pdo, 'collections', 'kind')) {
+                $pdo->exec("ALTER TABLE collections ADD COLUMN kind TEXT NOT NULL DEFAULT 'lego'");
+            }
+
+            // sets -> items
+            $pdo->exec("CREATE TABLE items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL, identifier TEXT, title TEXT NOT NULL, creator TEXT, year INTEGER,
+                image_url TEXT, barcode TEXT,
+                quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 0),
+                condition TEXT NOT NULL DEFAULT '', notes TEXT, details TEXT NOT NULL DEFAULT '{}',
+                location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+                session_id INTEGER REFERENCES capture_sessions(id) ON DELETE SET NULL,
+                added_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))");
+            $pdo->exec("INSERT INTO items (id, collection_id, kind, identifier, title, creator, year, image_url, barcode,
+                            quantity, condition, notes, details, location_id, session_id, added_at, updated_at)
+                        SELECT id, collection_id, 'lego', set_num, name, NULL, year, image_url, barcode,
+                            quantity, condition, notes, $legoDetails, location_id, session_id, added_at, updated_at
+                          FROM sets");
+            self::carrySequence($pdo, 'sets', 'items');
+            $pdo->exec('DROP TABLE sets');
+
+            // capture_items, rebuilt in place
+            if (self::tableExists($pdo, 'capture_items')) {
+                $pdo->exec("CREATE TABLE capture_items_v3 (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    session_id INTEGER NOT NULL REFERENCES capture_sessions(id) ON DELETE CASCADE,
+                    raw_value TEXT NOT NULL,
+                    input_type TEXT NOT NULL CHECK (input_type IN ('barcode','identifier')),
+                    item_key TEXT NOT NULL,
+                    source TEXT NOT NULL DEFAULT 'scan' CHECK (source IN ('scan','typed','import')),
+                    status TEXT NOT NULL DEFAULT 'pending'
+                        CHECK (status IN ('pending','found','not_found','duplicate','error')),
+                    kind TEXT NOT NULL, identifier TEXT, match_source TEXT, title TEXT, creator TEXT,
+                    year INTEGER, image_url TEXT, details TEXT NOT NULL DEFAULT '{}', upc_title TEXT,
+                    qty INTEGER NOT NULL DEFAULT 1 CHECK (qty BETWEEN 0 AND 99), message TEXT,
+                    scanned_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    resolved_at TEXT)");
+                $pdo->exec("INSERT INTO capture_items_v3 (id, session_id, raw_value, input_type, item_key, source, status,
+                                kind, identifier, match_source, title, creator, year, image_url, details, upc_title,
+                                qty, message, scanned_at, resolved_at)
+                            SELECT id, session_id, raw_value,
+                                CASE kind WHEN 'set' THEN 'identifier' ELSE 'barcode' END, item_key, source, status,
+                                'lego', set_num,
+                                CASE match_source WHEN 'set_number' THEN 'identifier' ELSE match_source END,
+                                name, NULL, year, image_url,
+                                CASE WHEN set_num IS NULL THEN '{}' ELSE $legoDetails END,
+                                upc_title, qty, message, scanned_at, resolved_at
+                              FROM capture_items");
+                self::carrySequence($pdo, 'capture_items', 'capture_items_v3');
+                $pdo->exec('DROP TABLE capture_items');
+                $pdo->exec('ALTER TABLE capture_items_v3 RENAME TO capture_items');
+            }
+
+            // set_cache -> lookup_cache
+            $pdo->exec("CREATE TABLE IF NOT EXISTS lookup_cache (
+                kind TEXT NOT NULL, key TEXT NOT NULL, found INTEGER NOT NULL DEFAULT 0,
+                data_json TEXT, raw_json TEXT,
+                cached_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                PRIMARY KEY (kind, key))");
+            if (self::tableExists($pdo, 'set_cache')) {
+                $pdo->exec("INSERT OR REPLACE INTO lookup_cache (kind, key, found, data_json, raw_json, cached_at)
+                            SELECT 'lego', set_num, found,
+                                CASE WHEN found = 1 THEN json_object('identifier', set_num, 'title', name,
+                                    'creator', NULL, 'year', year, 'image_url', image_url,
+                                    'details', $legoDetails) END,
+                                raw_json, cached_at
+                              FROM set_cache");
+                $pdo->exec('DROP TABLE set_cache');
+            }
+
+            // barcode_map gains a kind
+            if (self::tableExists($pdo, 'barcode_map') && !self::columnExists($pdo, 'barcode_map', 'kind')) {
+                $pdo->exec("CREATE TABLE barcode_map_v3 (
+                    gtin TEXT NOT NULL, kind TEXT NOT NULL, identifier TEXT NOT NULL,
+                    source TEXT NOT NULL CHECK (source IN ('upcitemdb','user')),
+                    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    PRIMARY KEY (gtin, kind))");
+                $pdo->exec("INSERT INTO barcode_map_v3 (gtin, kind, identifier, source, updated_at)
+                            SELECT gtin, 'lego', set_num, source, updated_at FROM barcode_map");
+                $pdo->exec('DROP TABLE barcode_map');
+                $pdo->exec('ALTER TABLE barcode_map_v3 RENAME TO barcode_map');
+            }
+
+            if (self::tableExists($pdo, 'themes') && !self::tableExists($pdo, 'lego_themes')) {
+                $pdo->exec('ALTER TABLE themes RENAME TO lego_themes');
+            }
+
+            $bad = $pdo->query('PRAGMA foreign_key_check')->fetchAll();
+            if ($bad) {
+                throw new RuntimeException('Upgrade found broken references; nothing was changed.');
+            }
+            $pdo->exec('COMMIT');
+        } catch (Throwable $e) {
+            $pdo->exec('ROLLBACK');
+            throw $e;
+        }
+    }
+
+    /** Keep AUTOINCREMENT counting from where the old table was, so ids of deleted rows aren't reused. */
+    private static function carrySequence(PDO $pdo, string $from, string $to): void
+    {
+        $st = $pdo->prepare('SELECT seq FROM sqlite_sequence WHERE name = :n');
+        $st->execute([':n' => $from]);
+        $seq = $st->fetchColumn();
+        if ($seq === false) {
+            return;
+        }
+        $up = $pdo->prepare('UPDATE sqlite_sequence SET seq = MAX(seq, :s) WHERE name = :n');
+        $up->execute([':s' => (int)$seq, ':n' => $to]);
+        if ($up->rowCount() === 0) { // the new table is empty, so it has no counter yet
+            $pdo->prepare('INSERT INTO sqlite_sequence (name, seq) VALUES (:n, :s)')->execute([':n' => $to, ':s' => (int)$seq]);
+        }
+        $pdo->prepare('DELETE FROM sqlite_sequence WHERE name = :n')->execute([':n' => $from]);
     }
 
     private static function tableExists(PDO $pdo, string $name): bool

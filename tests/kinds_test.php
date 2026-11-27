@@ -26,14 +26,16 @@ function check(bool $ok, string $what): void
 
 echo "Kind definitions\n";
 $files = glob(dirname(__DIR__) . '/kinds/*.php') ?: [];
-check(count($files) >= 3, count($files) . ' definition files');
+check(count($files) >= 4, count($files) . ' definition files');
 foreach ($files as $file) {
     $def = require $file;
     $problems = is_array($def) ? Kinds::problems($def, $file) : ['the file must return an array'];
     check($problems === [], basename($file) . ($problems ? ': ' . implode('; ', $problems) : ' is valid'));
 }
-check(array_keys(Kinds::all()) === ['books', 'generic', 'lego'], 'all three kinds load');
-check(array_keys(Kinds::enabled()) === ['books', 'lego', 'generic'], 'hand-filled kind last in the New collection menu');
+check(array_keys(Kinds::all()) === ['books', 'cds', 'generic', 'lego'], 'all four kinds load');
+check(array_keys(Kinds::enabled()) === ['books', 'cds', 'lego', 'generic'], 'hand-filled kind last in the New collection menu');
+check(Kinds::displayId('cds', 'fb70321f-78df-30ff-92de-21a4bc9ca16c') === null && array_keys(Kinds::fields('cds', 'total')) === ['tracks'],
+    'CDs hide the release ID and total their tracks');
 
 echo "LEGO reads the same as before kinds existed\n";
 $lego = Kinds::get('lego');

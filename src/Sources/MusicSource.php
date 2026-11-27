@@ -1,0 +1,153 @@
+<?php
+
+/**
+ * CDs: a barcode looked up on MusicBrainz. The identifier is the MusicBrainz release
+ * ID; details hold label, catalog number, country, format, discs and tracks.
+ *
+ * One barcode often belongs to several releases (other countries, reissues). The
+ * likeliest is chosen: a CD format, then TC_MUSIC_COUNTRY, then the earliest date.
+ * The person can pick another, and their pick is remembered for that barcode.
+ * Every answer is cached: the release list under "barcode:<gtin>", and each release
+ * under its ID, so choosing another one needs no request.
+ */
+final class MusicSource implements LookupSource
+{
+    const KIND = 'cds';
+    const MBID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
+
+    /** @var InventoryRepository */
+    private $repo;
+    /** @var MusicBrainzClient */
+    private $mb;
+
+    public function __construct(InventoryRepository $repo, MusicBrainzClient $mb)
+    {
+        $this->repo = $repo;
+        $this->mb = $mb;
+    }
+
+    /** A barcode, or a release ID / musicbrainz.org release link typed or pasted in. */
+    public function classify(string $raw): ?array
+    {
+        $raw = trim($raw);
+        if (preg_match('~([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})~i', $raw, $m)) {
+            return ['type' => 'identifier', 'key' => strtolower($m[1])];
+        }
+        $digits = preg_replace('/[\s-]/', '', $raw);
+        if (ctype_digit($digits) && in_array(strlen($digits), [8, 12, 13, 14], true)) {
+            $gtin = Capture::toGtin13($digits);
+            return $gtin === null ? null : ['type' => 'barcode', 'key' => $gtin];
+        }
+        return null;
+    }
+
+    public function resolve(string $type, string $key): array
+    {
+        if ($type === 'identifier') {
+            $rec = $this->record($key);
+            return $rec === null
+                ? ['status' => 'not_found', 'message' => 'MusicBrainz has no release with that ID.']
+                : $rec + ['status' => 'found', 'match_source' => 'identifier'];
+        }
+
+        // A release someone picked for this barcode before.
+        $map = $this->repo->barcodeMap($key, self::KIND);
+        if ($map) {
+            $rec = $this->record($map['identifier']) ?? $this->repo->catalogRecord($map['identifier']);
+            if ($rec !== null) {
+                return $rec + ['status' => 'found', 'match_source' => 'barcode_map'];
+            }
+        }
+
+        $releases = $this->releases($key);
+        if (!$releases) {
+            return ['status' => 'not_found', 'message' => 'MusicBrainz doesn\'t know this barcode. Add the CD by hand.'];
+        }
+        $best = self::choose($releases, defined('TC_MUSIC_COUNTRY') ? (string)TC_MUSIC_COUNTRY : '');
+        $rec = self::record_of($best);
+        $n = count($releases);
+        if ($n === 1) {
+            return $rec + ['status' => 'found', 'match_source' => 'musicbrainz'];
+        }
+        // upc_title carries the note for the batch ("1 of 11 releases…"); the page offers the others.
+        return $rec + ['status' => 'found', 'match_source' => 'musicbrainz_several',
+            'upc_title' => $n . ' releases share this barcode'];
+    }
+
+    public function record(string $mbid): ?array
+    {
+        if (!preg_match(self::MBID, $mbid)) {
+            return null;
+        }
+        $c = $this->repo->lookupCache(self::KIND, $mbid);
+        if ($c) {
+            if ((int)$c['found'] !== 1) {
+                return null;
+            }
+            $d = json_decode((string)$c['data_json'], true);
+            if (is_array($d)) {
+                return $d;
+            }
+        }
+        $r = $this->mb->release($mbid); // throws on failure; nothing cached
+        if ($r === null) {
+            $this->repo->putLookupCache(self::KIND, $mbid, null, null);
+            return null;
+        }
+        $rec = self::record_of($r);
+        $this->repo->putLookupCache(self::KIND, $mbid, $rec, null);
+        return $rec;
+    }
+
+    /**
+     * Every release with this barcode, likeliest first, each in the record shape plus
+     * country and date for the chooser. Cached, including "none".
+     */
+    public function releases(string $gtin13): array
+    {
+        $c = $this->repo->lookupCache(self::KIND, 'barcode:' . $gtin13);
+        if ($c) {
+            $d = json_decode((string)$c['data_json'], true);
+            $list = (int)$c['found'] === 1 && is_array($d) ? ($d['releases'] ?? []) : [];
+        } else {
+            $res = $this->mb->search($gtin13); // throws on failure; nothing cached
+            $list = $res['releases'];
+            $this->repo->putLookupCache(self::KIND, 'barcode:' . $gtin13, $list ? ['releases' => $list] : null, $res['raw_json']);
+            foreach ($list as $r) {
+                if (!$this->repo->lookupCache(self::KIND, $r['identifier'])) {
+                    $this->repo->putLookupCache(self::KIND, $r['identifier'], self::record_of($r), null);
+                }
+            }
+        }
+        $country = defined('TC_MUSIC_COUNTRY') ? (string)TC_MUSIC_COUNTRY : '';
+        usort($list, function ($a, $b) use ($country) {
+            return self::rank($a, $country) <=> self::rank($b, $country);
+        });
+        return $list;
+    }
+
+    /** The likeliest release: a plain CD, then the preferred country, then the earliest date. */
+    public static function choose(array $releases, string $country): array
+    {
+        usort($releases, function ($a, $b) use ($country) {
+            return self::rank($a, $country) <=> self::rank($b, $country);
+        });
+        return $releases[0];
+    }
+
+    private static function rank(array $r, string $country): array
+    {
+        $format = (string)($r['details']['format'] ?? '');
+        $formatRank = $format === 'CD' ? 0 : (stripos($format, 'CD') !== false ? 1 : 2);
+        $countryRank = $country !== '' && strcasecmp((string)($r['details']['country'] ?? ''), $country) === 0 ? 0 : 1;
+        $date = (string)($r['date'] ?? '');
+        return [$formatRank, $countryRank, $date === '' ? '9999' : $date, $r['identifier']];
+    }
+
+    /** The shared record shape (without the chooser-only date). */
+    private static function record_of(array $r): array
+    {
+        unset($r['date']);
+        return $r;
+    }
+}

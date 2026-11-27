@@ -74,6 +74,8 @@ final class Kinds
                 return new LegoSource($repo, new RebrickableClient(), new UpcClient());
             case 'books':
                 return new BookSource($repo, new OpenLibraryClient());
+            case 'cds':
+                return new MusicSource($repo, new MusicBrainzClient());
             default:
                 return new NoSource($def);
         }
@@ -85,7 +87,14 @@ final class Kinds
         if ($identifier === null || $identifier === '') {
             return null;
         }
-        return self::get($kind)['display_id'] === 'strip_variant' ? Capture::displayNumber($identifier) : $identifier;
+        switch (self::get($kind)['display_id']) {
+            case 'strip_variant':
+                return Capture::displayNumber($identifier);
+            case 'hidden':
+                return null;
+            default:
+                return $identifier;
+        }
     }
 
     /** @return string[] allowed condition values, '' (not set) included */
@@ -223,15 +232,15 @@ final class Kinds
         if (!isset($def['name']) || !is_string($def['name']) || $def['name'] === '') {
             $p[] = 'name is required';
         }
-        $sources = ['lego', 'books'];
+        $sources = ['lego', 'books', 'cds'];
         if (isset($def['source']) && !in_array($def['source'], $sources, true)) {
             $p[] = 'unknown source "' . $def['source'] . '" (known: ' . implode(', ', $sources) . ', or null)';
         }
         if (empty($def['source']) && empty($def['manual'])) {
             $p[] = 'a kind without a source must allow manual cards (manual => true)';
         }
-        if (!in_array($def['display_id'] ?? 'as_is', ['as_is', 'strip_variant'], true)) {
-            $p[] = 'display_id must be as_is or strip_variant';
+        if (!in_array($def['display_id'] ?? 'as_is', ['as_is', 'strip_variant', 'hidden'], true)) {
+            $p[] = 'display_id must be as_is, strip_variant or hidden';
         }
         $words = $def['words'] ?? [];
         foreach (['one', 'many'] as $w) {

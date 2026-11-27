@@ -1,0 +1,77 @@
+<?php
+/**
+ * How CDs are read from MusicBrainz answers and how a release is chosen when several
+ * share a barcode. Uses saved answers in tests/fixtures; no network.
+ *
+ *   php tests/music_test.php
+ */
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/src/Capture.php';
+require dirname(__DIR__) . '/src/HttpClient.php';
+require dirname(__DIR__) . '/src/MusicBrainzClient.php';
+require dirname(__DIR__) . '/src/Sources/LookupSource.php';
+require dirname(__DIR__) . '/src/Sources/MusicSource.php';
+
+$failures = 0;
+function check(bool $ok, string $what): void
+{
+    global $failures;
+    echo ($ok ? '  ok   ' : '  FAIL ') . $what . "\n";
+    if (!$ok) {
+        $failures++;
+    }
+}
+
+$fx = __DIR__ . '/fixtures';
+$search = json_decode(file_get_contents("$fx/musicbrainz-search-077774644624.json"), true);
+$releases = array_map([MusicBrainzClient::class, 'shape'], $search['releases']);
+
+echo "Reading MusicBrainz answers\n";
+check(count($releases) === 10, '10 releases in the saved search answer');
+$us87 = null;
+foreach ($releases as $r) {
+    if ($r['identifier'] === 'fb70321f-78df-30ff-92de-21a4bc9ca16c') {
+        $us87 = $r;
+    }
+}
+check($us87 !== null && $us87['title'] === 'Abbey Road' && $us87['creator'] === 'The Beatles' && $us87['year'] === 1987,
+    'title, artist and year');
+check($us87['details']['label'] === 'Parlophone' && $us87['details']['country'] === 'US' && $us87['details']['format'] === 'CD'
+    && $us87['details']['tracks'] === 17 && $us87['details']['discs'] === 1, 'label, country, format, tracks, discs');
+check($us87['image_url'] === 'https://coverartarchive.org/release/fb70321f-78df-30ff-92de-21a4bc9ca16c/front-250', 'cover from the Cover Art Archive');
+
+$one = MusicBrainzClient::shape(json_decode(file_get_contents("$fx/musicbrainz-release-fb70321f.json"), true));
+check($one['identifier'] === $us87['identifier'] && $one['details']['tracks'] === 17 && $one['details']['catalog_no'] === $us87['details']['catalog_no'],
+    'a direct release lookup reads the same as the search result');
+$noCover = MusicBrainzClient::shape(['id' => 'x', 'title' => 'T', 'cover-art-archive' => ['front' => false]]);
+check($noCover['image_url'] === null, 'no cover link when MusicBrainz says there is no front cover');
+$multi = MusicBrainzClient::shape(['id' => 'x', 'title' => 'T',
+    'artist-credit' => [['name' => 'Simon', 'joinphrase' => ' & '], ['name' => 'Garfunkel']],
+    'media' => [['format' => 'CD', 'track-count' => 10], ['format' => 'CD', 'track-count' => 8]],
+    'label-info' => [['label' => ['name' => 'Columbia'], 'catalog-number' => '[none]']]]);
+check($multi['creator'] === 'Simon & Garfunkel' && $multi['details']['discs'] === 2 && $multi['details']['tracks'] === 18
+    && $multi['details']['catalog_no'] === null, 'two artists, two discs, "[none]" catalog number');
+
+echo "Choosing a release\n";
+check(MusicSource::choose($releases, 'US')['identifier'] === 'fb70321f-78df-30ff-92de-21a4bc9ca16c', 'US: the earliest US release (1987-10-20)');
+check(MusicSource::choose($releases, 'GB')['identifier'] === '9e53c190-5621-3848-8ae4-39ad9f7d9ace', 'GB: the 1987 UK release');
+check(MusicSource::choose($releases, '')['details']['country'] === 'CA', 'no preference: the earliest date overall (1987, Canada)');
+$mixed = [
+    ['identifier' => 'a', 'date' => '1990', 'details' => ['format' => 'Enhanced CD', 'country' => 'US']],
+    ['identifier' => 'b', 'date' => '1999', 'details' => ['format' => 'CD', 'country' => 'DE']],
+    ['identifier' => 'c', 'date' => '1985', 'details' => ['format' => 'Cassette', 'country' => 'US']],
+];
+check(MusicSource::choose($mixed, 'US')['identifier'] === 'b', 'a plain CD beats the preferred country');
+check(MusicSource::choose([$mixed[0], $mixed[2]], 'US')['identifier'] === 'a', 'any kind of CD beats a cassette');
+
+echo "Reading what's scanned or typed\n";
+$src = (new ReflectionClass(MusicSource::class))->newInstanceWithoutConstructor();
+check($src->classify('077774644624') === ['type' => 'barcode', 'key' => '0077774644624'], 'a 12-digit UPC');
+check($src->classify('https://musicbrainz.org/release/FB70321F-78DF-30FF-92DE-21A4BC9CA16C')
+    === ['type' => 'identifier', 'key' => 'fb70321f-78df-30ff-92de-21a4bc9ca16c'], 'a pasted MusicBrainz release link');
+check($src->classify('Abbey Road') === null && $src->classify('077774644625') === null, 'text and bad check digits are refused');
+
+echo $failures === 0 ? "\nAll checks passed.\n" : "\n$failures check(s) FAILED.\n";
+exit($failures === 0 ? 0 : 1);

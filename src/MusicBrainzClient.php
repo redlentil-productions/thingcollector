@@ -1,0 +1,155 @@
+<?php
+
+/**
+ * CD releases from MusicBrainz (https://musicbrainz.org/doc/MusicBrainz_API).
+ *
+ * - search(): every release with a barcode, in one request. Search results already
+ *   carry title, artist, date, country, label, catalog number, formats and track
+ *   count, so a scan needs nothing else.
+ * - release(): one release by its MusicBrainz ID, when someone types or pastes it.
+ *
+ * MusicBrainz asks for at most about one request per second per server and answers
+ * 503 when busy. Requests are spaced at least a second apart across all PHP
+ * processes (a small lock file next to the database), and 503/429 become "try
+ * again", never "not found". Its data is public domain (CC0).
+ */
+final class MusicBrainzClient
+{
+    const MIN_INTERVAL_US = 1100000;
+
+    /**
+     * Releases whose barcode is this GTIN-13 (or its 12-digit UPC form).
+     * @return array{releases:array[],raw_json:string}
+     * @throws UpstreamException
+     */
+    public function search(string $gtin13): array
+    {
+        $forms = [$gtin13];
+        if ($gtin13[0] === '0') {
+            $forms[] = substr($gtin13, 1); // UPC-A as printed on most North American CDs
+        }
+        $q = 'barcode:(' . implode(' OR ', $forms) . ')';
+        $body = $this->get('/release/?' . http_build_query(['query' => $q, 'limit' => 25, 'fmt' => 'json']));
+        $d = HttpClient::json($body, 'MusicBrainz');
+        $out = [];
+        foreach ($d['releases'] ?? [] as $r) {
+            // The search index is fuzzy; keep exact barcode matches only.
+            if (in_array(preg_replace('/\D/', '', (string)($r['barcode'] ?? '')), $forms, true)) {
+                $out[] = self::shape($r);
+            }
+        }
+        return ['releases' => $out, 'raw_json' => $body];
+    }
+
+    /**
+     * One release by MusicBrainz ID, or null if there is no such release.
+     * @throws UpstreamException
+     */
+    public function release(string $mbid): ?array
+    {
+        $body = $this->get('/release/' . rawurlencode($mbid) . '?' . http_build_query(['inc' => 'artist-credits labels media', 'fmt' => 'json']), true);
+        if ($body === null) {
+            return null;
+        }
+        return self::shape(HttpClient::json($body, 'MusicBrainz'));
+    }
+
+    /**
+     * A search result or a release, in the app's shared record shape plus the facts
+     * used to choose between releases (country, date, formats).
+     */
+    public static function shape(array $r): array
+    {
+        $artist = '';
+        foreach ($r['artist-credit'] ?? [] as $c) {
+            $artist .= ($c['name'] ?? ($c['artist']['name'] ?? '')) . ($c['joinphrase'] ?? '');
+        }
+        $media = $r['media'] ?? [];
+        $formats = array_values(array_unique(array_filter(array_map(function ($m) {
+            return isset($m['format']) ? (string)$m['format'] : '';
+        }, $media))));
+        $tracks = $r['track-count'] ?? array_sum(array_map(function ($m) {
+            return (int)($m['track-count'] ?? 0);
+        }, $media));
+        // A release can have several labels and catalog numbers, listed in a different
+        // order by search and by lookup: keep them all, sorted, so a card reads the same either way.
+        $labels = [];
+        $catalogs = [];
+        foreach ($r['label-info'] ?? [] as $li) {
+            if (!empty($li['label']['name'])) {
+                $labels[] = (string)$li['label']['name'];
+            }
+            if (!empty($li['catalog-number']) && $li['catalog-number'] !== '[none]') {
+                $catalogs[] = (string)$li['catalog-number'];
+            }
+        }
+        $labels = array_values(array_unique($labels));
+        $catalogs = array_values(array_unique($catalogs));
+        sort($labels);
+        sort($catalogs);
+        $date = isset($r['date']) ? (string)$r['date'] : '';
+        $hasCover = $r['cover-art-archive']['front'] ?? null; // only known on direct lookups
+        return [
+            'identifier' => (string)$r['id'],
+            'title' => (string)($r['title'] ?? ''),
+            'creator' => $artist !== '' ? $artist : null,
+            'year' => preg_match('/^(\d{4})/', $date, $m) ? (int)$m[1] : null,
+            'image_url' => $hasCover === false ? null : 'https://coverartarchive.org/release/' . rawurlencode((string)$r['id']) . '/front-250',
+            'details' => [
+                'label' => $labels ? implode(' / ', $labels) : null,
+                'catalog_no' => $catalogs ? implode(' / ', $catalogs) : null,
+                'country' => isset($r['country']) ? (string)$r['country'] : null,
+                'format' => $formats ? implode(' + ', $formats) : null,
+                'discs' => $media ? count($media) : null,
+                'tracks' => $tracks > 0 ? (int)$tracks : null,
+            ],
+            'date' => $date,
+        ];
+    }
+
+    /** Body of a 200 answer; null on 404 when $nullOn404; UpstreamException otherwise. */
+    private function get(string $pathAndQuery, bool $nullOn404 = false): ?string
+    {
+        $this->wait();
+        $res = HttpClient::get(rtrim(TC_MUSICBRAINZ_BASE, '/') . $pathAndQuery);
+        if ($res['status'] === 404 && $nullOn404) {
+            return null;
+        }
+        if ($res['status'] === 503 || $res['status'] === 429) {
+            throw new UpstreamException('MusicBrainz is busy right now. Try again in a moment.');
+        }
+        if ($res['status'] === 400 && $nullOn404) {
+            return null; // not a valid release ID
+        }
+        if ($res['status'] !== 200) {
+            throw new UpstreamException('MusicBrainz answered HTTP ' . $res['status'] . '.');
+        }
+        return $res['body'];
+    }
+
+    /** Space requests at least MIN_INTERVAL_US apart, across every PHP process on this server. */
+    private function wait(): void
+    {
+        $file = dirname(TC_DB_PATH) . '/musicbrainz.throttle';
+        $fh = @fopen($file, 'c+');
+        if ($fh === false) {
+            usleep(self::MIN_INTERVAL_US); // can't coordinate: be slow instead
+            return;
+        }
+        try {
+            flock($fh, LOCK_EX);
+            $last = (float)stream_get_contents($fh);
+            $waitUs = (int)(($last + self::MIN_INTERVAL_US / 1e6 - microtime(true)) * 1e6);
+            if ($waitUs > 0) {
+                usleep(min($waitUs, self::MIN_INTERVAL_US));
+            }
+            ftruncate($fh, 0);
+            rewind($fh);
+            fwrite($fh, (string)microtime(true));
+            fflush($fh);
+        } finally {
+            flock($fh, LOCK_UN);
+            fclose($fh);
+        }
+    }
+}

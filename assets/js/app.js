@@ -207,7 +207,7 @@
       },
 
       fromServer(r) {
-        var it = Object.assign({ clientId: ++clientSeq, key: r.item_key, fixing: false, fixNum: '', fixName: '', fixCreator: '', fixYear: '', needsName: false }, r);
+        var it = Object.assign({ clientId: ++clientSeq, key: r.item_key, fixing: false, fixNum: '', fixName: '', fixCreator: '', fixYear: '', needsName: false, choosing: false, releases: [] }, r);
         // A lookup cut off by a reload is never going to answer: offer a retry instead.
         if (it.status === 'pending') { it.status = 'error'; it.message = 'Lookup was interrupted.'; }
         return it;
@@ -232,7 +232,7 @@
           return;
         }
         var item = { clientId: ++clientSeq, key: key, raw_value: raw, status: 'pending', source: source, qty: qty || 1,
-          title: '', display_id: '', image_url: '', details: {}, fixing: false, fixNum: '', fixName: '', fixCreator: '', fixYear: '', needsName: false };
+          title: '', display_id: '', image_url: '', details: {}, fixing: false, fixNum: '', fixName: '', fixCreator: '', fixYear: '', needsName: false, choosing: false, releases: [] };
         this.queue.unshift(item);
         this.send(item);
       },
@@ -268,7 +268,7 @@
           else if (m.httpStatus === 409) this.toast(d.error, 'error');
           return;
         }
-        var keep = { clientId: item.clientId, fixing: false, fixNum: '', fixName: '', fixCreator: '', fixYear: '', needsName: false };
+        var keep = { clientId: item.clientId, fixing: false, fixNum: '', fixName: '', fixCreator: '', fixYear: '', needsName: false, choosing: false, releases: [] };
         Object.assign(item, d, keep, { key: d.item_key || item.key });
         if (d.status === 'found') this.flashCamera();
       },
@@ -328,6 +328,20 @@
           Object.assign(it, d, keep, { needsName: !!d.needs_name, fixing: !!d.needs_name });
           if (d.status === 'found' && d.identifier && it.input_type === 'barcode') this.toast('Got it. That barcode will be recognised next time.');
         } catch (e) { this.toast(e.message, 'error'); }
+      },
+
+      /** CDs: list the other releases that share this barcode, to pick the right one. */
+      async showReleases(it) {
+        if (it.choosing) { it.choosing = false; return; }
+        try {
+          var d = await apiGet('api/session.php?action=releases&item_id=' + it.item_id);
+          it.releases = d.releases; it.choosing = true;
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+      async pickRelease(it, r) {
+        it.fixNum = r.identifier;
+        await this.assign(it);
+        it.choosing = false; it.fixNum = '';
       },
 
       async commit() {
@@ -530,6 +544,11 @@
         return this.kindFields('unit').filter(function (f) { return d[f.key]; }).map(function (f) {
           return Number(d[f.key]).toLocaleString() + ' ' + (short && f.unit_short ? f.unit_short : f.unit);
         });
+      },
+      /** Fields not shown in the path or unit lines, with a value: "Label Parlophone". */
+      otherFields(x) {
+        var d = x.details || {};
+        return this.kd.fields.filter(function (f) { return !f.path && !f.unit && d[f.key] !== null && d[f.key] !== undefined && d[f.key] !== ''; });
       },
       cardText(x) {
         var d = x.details || {};

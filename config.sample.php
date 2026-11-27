@@ -60,6 +60,10 @@ define('TC_REBRICKABLE_BASE', 'https://rebrickable.com/api/v3/lego');
 define('TC_UPCITEMDB_TRIAL', 'https://api.upcitemdb.com/prod/trial/lookup');
 define('TC_UPCITEMDB_V1', 'https://api.upcitemdb.com/prod/v1/lookup');
 define('TC_OPENLIBRARY_BASE', 'https://openlibrary.org'); // books; free, no key
+define('TC_MUSICBRAINZ_BASE', 'https://musicbrainz.org/ws/2'); // CDs; free, no key, ~1 request/second
+// When one CD barcode matches releases from several countries, prefer this one
+// (two-letter code, e.g. 'US', 'GB', 'DE'). '' = no preference.
+define('TC_MUSIC_COUNTRY', '');
 define('TC_HTTP_CONNECT_TIMEOUT', 5);
 define('TC_HTTP_TIMEOUT', 8);
 define('TC_USER_AGENT', 'ThingCollector/0.1 (+https://github.com/aswartzell/thingcollector)');

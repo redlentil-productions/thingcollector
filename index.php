@@ -205,7 +205,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
       <template x-for="it in queue" :key="it.clientId">
         <article class="item" :class="'st-' + it.status">
           <div class="thumb">
-            <img x-show="it.image_url" :src="it.image_url" alt="" loading="lazy">
+            <img x-show="it.image_url" :src="it.image_url" alt="" loading="lazy" @error="$el.style.visibility='hidden'">
             <span x-show="!it.image_url" class="nothumb"></span>
           </div>
           <div class="body">
@@ -225,6 +225,16 @@ $me = tc_me($auth, new Accounts(Database::connection()));
               Matched from listing “<span x-text="it.upc_title"></span>”.
               <button class="link" @click="it.fixing = !it.fixing" x-text="kd.words.wrong_match"></button>
             </div>
+            <div class="via" x-show="it.status==='found' && it.match_source==='musicbrainz_several'">
+              <span x-text="it.upc_title + '. This looks like the ' + [it.details.country, it.year, it.details.label, it.details.catalog_no].filter(Boolean).join(' · ') + ' one.'"></span>
+              <button class="link" @click="showReleases(it)" x-text="it.choosing ? 'Hide' : 'Change'"></button>
+            </div>
+            <ul class="releases" x-show="it.choosing">
+              <template x-for="r in it.releases" :key="r.identifier">
+                <li><button class="link" @click="pickRelease(it, r)" :disabled="r.identifier === it.identifier"
+                  x-text="[r.country || '?', r.date || 'no date', r.label, r.catalog_no, r.format, r.tracks ? r.tracks + ' tracks' : ''].filter(Boolean).join(' · ') + (r.identifier === it.identifier ? '  (chosen)' : '')"></button></li>
+              </template>
+            </ul>
             <div class="msg" x-show="it.message && it.status!=='found'" x-text="it.message"></div>
             <div class="actions" x-show="it.match_source==='bookland'">
               <button class="btn small primary" @click="goToBooks()" x-text="booksCollection() ? 'Open ' + booksCollection().name : 'Start a books collection'"></button>
@@ -306,7 +316,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
     <div class="grid">
       <template x-for="s in inv.items" :key="s.id">
         <button class="card" @click="openItem(s)">
-          <div class="img"><img x-show="s.image_url" :src="s.image_url" alt="" loading="lazy"></div>
+          <div class="img"><img x-show="s.image_url" :src="s.image_url" alt="" loading="lazy" @error="$el.style.visibility='hidden'"></div>
           <div class="num"><span x-text="s.display_id"></span><span class="q" x-show="s.quantity != 1" x-text="'×' + s.quantity"></span></div>
           <div class="name" x-text="s.title"></div>
           <div class="meta"><span x-text="cardText(s)"></span><span x-show="s.year" x-text="s.year"></span></div>
@@ -414,13 +424,16 @@ $me = tc_me($auth, new Accounts(Database::connection()));
       <template x-if="detail">
         <div>
           <button class="x close" @click="detail = null" aria-label="Close">×</button>
-          <div class="sheet-img"><img x-show="detail.image_url" :src="detail.image_url" alt=""></div>
+          <div class="sheet-img"><img x-show="detail.image_url" :src="detail.image_url" alt="" @error="$el.style.visibility='hidden'"></div>
           <h2><span class="num" x-show="detail.display_id" x-text="detail.display_id"></span> <span x-text="detail.title"></span></h2>
           <p class="meta">
             <span x-show="kd.words.creator && detail.creator" x-text="detail.creator"></span>
             <span x-text="pathText(detail)"></span>
             <span x-show="detail.year" x-text="detail.year"></span>
             <template x-for="u in unitTexts(detail, false)"><span x-text="u"></span></template>
+          </p>
+          <p class="meta fields" x-show="otherFields(detail).length">
+            <template x-for="f in otherFields(detail)" :key="f.key"><span><span class="hint" x-text="f.label"></span> <span x-text="detail.details[f.key]"></span></span></template>
           </p>
           <p class="links" x-show="detail.identifier && kd.links.length">
             <template x-for="l in kd.links" :key="l.label"><a :href="linkUrl(l, detail)" target="_blank" rel="noopener" x-text="l.label"></a></template>

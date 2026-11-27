@@ -37,9 +37,9 @@ return [
 |---|---|
 | `kind` | Stored with every collection and card. Never rename it once used. |
 | `name` | What people pick when they start a collection. |
-| `source` | Lookup source: `lego`, `books`, or `null` for none. |
+| `source` | Lookup source: `lego`, `books`, `cds`, or `null` for none. |
 | `manual` | `true` lets people type cards in by hand. Required when there's no source. |
-| `display_id` | `as_is` (default), or `strip_variant` to show `75347-1` as `75347`. |
+| `display_id` | `as_is` (default), `strip_variant` to show `75347-1` as `75347`, or `hidden` for long codes nobody reads. |
 | `year_min` | Earliest year accepted when typing a year (default 1000). |
 | `words` | The kind's wording. `one` and `many` are required; everything else has a default. See `lego.php` for the full list. `identifier` (e.g. "Set number") is needed when there's a source; `creator` (e.g. "Artist") adds a maker column. |
 | `fields` | Kind-specific card fields, stored in each card's `details`. |

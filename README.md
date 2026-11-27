@@ -10,8 +10,8 @@ no build step. Works on phone, tablet or laptop. A hosted version will run at
 
 > **Status: early.** Thing Collector grows out of BrickScanner, a LEGO inventory app. The
 > catalog can hold any kind of thing: LEGO sets are looked up, and anything else can be
-> filled in by hand. Books are looked up by ISBN on Open Library. CDs and the
-> card-catalog design come next.
+> filled in by hand. Books are looked up by ISBN on Open Library, CDs by barcode on
+> MusicBrainz. The card-catalog design comes next.
 
 ## Requirements
 
@@ -67,6 +67,7 @@ checks the database upgrade on sample data in a temporary folder. Give it the pa
 database to also upgrade a copy of that one; the original is only read.
 `php tests/kinds_test.php` checks every kind definition in `kinds/`.
 `php tests/isbn_test.php` checks ISBN handling.
+`php tests/music_test.php` checks how CDs are read and chosen, from saved MusicBrainz answers.
 
 ## Layout
 

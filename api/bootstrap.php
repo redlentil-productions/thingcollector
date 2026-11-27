@@ -57,6 +57,12 @@ if (!defined('TC_KINDS')) {
 if (!defined('TC_OPENLIBRARY_BASE')) {
     define('TC_OPENLIBRARY_BASE', 'https://openlibrary.org');
 }
+if (!defined('TC_MUSICBRAINZ_BASE')) {
+    define('TC_MUSICBRAINZ_BASE', 'https://musicbrainz.org/ws/2');
+}
+if (!defined('TC_MUSIC_COUNTRY')) {
+    define('TC_MUSIC_COUNTRY', '');
+}
 require_once __DIR__ . '/../src/Database.php';
 require_once __DIR__ . '/../src/Capture.php';
 require_once __DIR__ . '/../src/HttpClient.php';
@@ -64,11 +70,13 @@ require_once __DIR__ . '/../src/RebrickableClient.php';
 require_once __DIR__ . '/../src/UpcClient.php';
 require_once __DIR__ . '/../src/Isbn.php';
 require_once __DIR__ . '/../src/OpenLibraryClient.php';
+require_once __DIR__ . '/../src/MusicBrainzClient.php';
 require_once __DIR__ . '/../src/Kinds.php';
 require_once __DIR__ . '/../src/Sources/LookupSource.php';
 require_once __DIR__ . '/../src/Sources/LegoSource.php';
 require_once __DIR__ . '/../src/Sources/NoSource.php';
 require_once __DIR__ . '/../src/Sources/BookSource.php';
+require_once __DIR__ . '/../src/Sources/MusicSource.php';
 require_once __DIR__ . '/../src/InventoryRepository.php';
 require_once __DIR__ . '/../src/GoogleIdToken.php';
 require_once __DIR__ . '/../src/Accounts.php';

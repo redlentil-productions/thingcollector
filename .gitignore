@@ -15,3 +15,6 @@ handoff.md
 
 # Local deploy target (Hostinger account details)
 .hostinger/
+
+# MusicBrainz request spacing (written at runtime)
+data/musicbrainz.throttle

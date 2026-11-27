@@ -134,6 +134,28 @@ try {
             $repo->setStagedQty($id, $owned ? 0 : max(1, (int)$item['qty']));
             tc_respond(['ok' => true] + tc_staged_out($repo->staged($id), $repo));
 
+        case 'releases':
+            // Every release that shares a staged CD's barcode, likeliest first, so the
+            // person can pick another. Served from the cache the scan filled in.
+            $item = $openItem($_GET['item_id'] ?? null);
+            $lookup = tc_source($repo);
+            if (!($lookup instanceof MusicSource) || $item['input_type'] !== 'barcode') {
+                tc_fail('Only scanned CDs have other releases to choose from.', 400);
+            }
+            try {
+                $list = $lookup->releases((string)$item['item_key']);
+            } catch (UpstreamException $e) {
+                tc_fail($e->getMessage(), 502, $e);
+            }
+            tc_respond(['ok' => true, 'releases' => array_map(function ($r) {
+                return [
+                    'identifier' => $r['identifier'], 'title' => $r['title'], 'creator' => $r['creator'],
+                    'date' => $r['date'] ?? null, 'country' => $r['details']['country'] ?? null,
+                    'label' => $r['details']['label'] ?? null, 'catalog_no' => $r['details']['catalog_no'] ?? null,
+                    'format' => $r['details']['format'] ?? null, 'tracks' => $r['details']['tracks'] ?? null,
+                ];
+            }, $list)]);
+
         case 'add_manual':
             // A card typed in by hand, for kinds that allow it. It has no identifier, so
             // it always becomes a new card.

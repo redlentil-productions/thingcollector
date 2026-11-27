@@ -59,11 +59,9 @@ final class HttpClient
         $body = curl_exec($ch);
         if ($body === false) {
             $err = curl_error($ch);
-            curl_close($ch);
             throw new UpstreamException('Network error: ' . $err);
         }
         $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        curl_close($ch);
         return ['status' => $status, 'body' => (string)$body, 'retry_after' => $retryAfter, 'max_age' => $maxAge];
     }
 

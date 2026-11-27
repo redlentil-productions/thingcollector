@@ -1,14 +1,14 @@
-/* BrickScanner: one Alpine component holding all UI state. The server is the
+/* Thing Collector: one Alpine component holding all UI state. The server is the
  * source of truth; the browser only remembers conveniences in localStorage. */
 
 (function () {
   'use strict';
 
   var LS = {
-    session: 'brickscan_session_id',
-    location: 'brickscan_location_id',
-    tab: 'brickscan_tab',
-    camera: 'brickscan_camera'
+    session: 'tc_session_id',
+    location: 'tc_location_id',
+    tab: 'tc_tab',
+    camera: 'tc_camera'
   };
   var CSRF = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
   var ME = window.TC_ME || { user: {}, collections: [], collection_id: 0, role: 'member' };
@@ -16,7 +16,18 @@
   function ck(k) { return k + '_' + ME.collection_id; }
   function signedOut() { window.location.reload(); } // index.php shows the sign-in page
 
-  function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
+  function lsGet(k) {
+    try {
+      var v = window.localStorage.getItem(k);
+      if (v === null && k.indexOf('tc_') === 0) {
+        // Saved before the rename (brickscan_*): move it to the new key once.
+        var old = 'brickscan_' + k.slice(3);
+        v = window.localStorage.getItem(old);
+        if (v !== null) { window.localStorage.setItem(k, v); window.localStorage.removeItem(old); }
+      }
+      return v;
+    } catch (e) { return null; }
+  }
   function lsSet(k, v) { try { if (v === null || v === undefined) { window.localStorage.removeItem(k); } else { window.localStorage.setItem(k, String(v)); } } catch (e) { /* private mode */ } }
 
   function ApiError(message, status, data) { this.message = message; this.status = status; this.data = data || {}; }

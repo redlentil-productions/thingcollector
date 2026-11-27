@@ -1,4 +1,4 @@
--- BrickScanner schema, version 2 (accounts and collections).
+-- Thing Collector schema, version 2 (accounts and collections).
 -- Every statement is IF NOT EXISTS, so re-running is harmless.
 -- Databases from version 1 are upgraded by Database::migrateToV2() before this runs.
 

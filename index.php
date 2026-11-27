@@ -23,7 +23,7 @@ $problem = '';
 try {
     $auth = tc_load_auth();
 } catch (Throwable $e) {
-    error_log('[BrickScanner] ' . $e->getMessage());
+    error_log('[ThingCollector] ' . $e->getMessage());
     $problem = 'The database couldn\'t be opened. Check that the data folder is writable.';
 }
 
@@ -40,7 +40,7 @@ if ($auth === null || $auth['collection_id'] === null) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#c8102e">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>Sign in · BrickScanner</title>
+<title>Sign in · Thing Collector</title>
 <link rel="stylesheet" href="<?= tc_asset('assets/css/app.css') ?>">
 <?php if ($clientId !== '') : ?><script src="https://accounts.google.com/gsi/client" async></script><?php endif; ?>
 </head>
@@ -48,8 +48,8 @@ if ($auth === null || $auth['collection_id'] === null) {
 <main class="signin">
   <div class="signin-card">
     <span class="logo big" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-    <h1>BrickScanner</h1>
-    <p>Keep track of the LEGO sets in your house by scanning their boxes.</p>
+    <h1>Thing Collector</h1>
+    <p>A card catalog for everything you collect. For now it catalogs LEGO sets: scan a box and the details fill in.</p>
     <?php if ($problem !== '') : ?><p class="err"><?= h($problem) ?></p><?php endif; ?>
     <?php if ($clientId === '') : ?>
       <p class="err">Sign-in isn’t set up yet. Add a Google client ID and your email address to <code>config.php</code>; the README explains how.</p>
@@ -99,7 +99,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c8102e">
-<title>BrickScanner</title>
+<title>Thing Collector</title>
 <link rel="stylesheet" href="<?= tc_asset('assets/css/app.css') ?>">
 <meta name="csrf-token" content="<?= h($auth['csrf']) ?>">
 <script>window.TC_ME = <?= json_encode($me, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;</script>
@@ -117,7 +117,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
   <header class="top">
     <div class="brand">
       <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      <h1>BrickScanner</h1>
+      <h1>Thing Collector</h1>
     </div>
     <div class="account">
       <select class="collection-pick" x-show="me.collections.length > 1" :value="String(me.collection_id)"

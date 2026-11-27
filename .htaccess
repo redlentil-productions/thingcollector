@@ -1,4 +1,4 @@
-# BrickScanner root rules
+# Thing Collector root rules
 Options -Indexes
 DirectoryIndex index.php
 

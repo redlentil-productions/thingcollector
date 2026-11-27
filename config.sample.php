@@ -57,7 +57,7 @@ define('TC_UPCITEMDB_TRIAL', 'https://api.upcitemdb.com/prod/trial/lookup');
 define('TC_UPCITEMDB_V1', 'https://api.upcitemdb.com/prod/v1/lookup');
 define('TC_HTTP_CONNECT_TIMEOUT', 5);
 define('TC_HTTP_TIMEOUT', 8);
-define('TC_USER_AGENT', 'BrickScanner/1.0 (household LEGO inventory)');
+define('TC_USER_AGENT', 'ThingCollector/0.1 (+https://github.com/aswartzell/thingcollector)');
 
 // ---- Caching and limits --------------------------------------------------
 define('TC_MISS_TTL_DAYS', 7);       // re-check "not found" after this

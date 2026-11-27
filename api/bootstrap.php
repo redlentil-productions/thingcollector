@@ -75,7 +75,7 @@ function tc_fail(string $message, int $status, ?Throwable $e = null, array $extr
 {
     $out = ['ok' => false, 'error' => $message] + $extra;
     if ($e !== null) {
-        error_log('[BrickScanner] ' . get_class($e) . ': ' . $e->getMessage());
+        error_log('[ThingCollector] ' . get_class($e) . ': ' . $e->getMessage());
         if (TC_DEBUG) {
             $out['error_detail'] = $e->getMessage();
         }

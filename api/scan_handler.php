@@ -54,7 +54,7 @@ try {
         $r = tc_resolver($repo)->resolve($c['kind'], $c['key']);
     } catch (UpstreamException $e) {
         $repo->resolveItem($id, ['status' => 'error', 'message' => $e->getMessage()]);
-        error_log('[BrickScanner] lookup failed: ' . $e->getMessage());
+        error_log('[ThingCollector] lookup failed: ' . $e->getMessage());
         tc_respond(['ok' => false, 'error' => $e->getMessage()] + tc_item_out($repo->item($id), $repo), 502);
     }
 

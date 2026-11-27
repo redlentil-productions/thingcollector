@@ -96,9 +96,9 @@
       committing: false,
       locations: [],
       themes: [],
-      totals: { sets: 0, copies: 0, pieces: 0, unassigned: 0 },
+      totals: { items: 0, copies: 0, pieces: 0, unassigned: 0 },
       camera: { on: false, error: '', label: '', count: 0, mirrored: false, flash: false },
-      inv: { sets: [], total: 0, offset: 0, hasMore: false, loading: false, q: '', location: 'all', theme: '', sort: 'recent' },
+      inv: { items: [], total: 0, offset: 0, hasMore: false, loading: false, q: '', location: 'all', theme: '', sort: 'recent' },
       detail: null,
       newLoc: { name: '', note: '' },
       editLoc: { id: 0 },
@@ -112,7 +112,7 @@
         this.share.name = this.collectionName();
         this.startWorker();
         await Promise.all([this.refreshMeta(), this.resumeOrStart()]);
-        if (this.tab === 'inventory') this.loadSets();
+        if (this.tab === 'inventory') this.loadItems();
         if (this.tab === 'sharing') this.loadMembers();
         var self = this;
         document.addEventListener('visibilitychange', function () { if (document.hidden && self.camera.on) self.stopCamera(); });
@@ -129,7 +129,7 @@
       setTab(t) {
         this.tab = t; lsSet(LS.tab, t);
         if (t !== 'scan' && this.camera.on) this.stopCamera();
-        if (t === 'inventory') this.loadSets();
+        if (t === 'inventory') this.loadItems();
         if (t === 'sharing') this.loadMembers();
         if (t !== 'scan') this.refreshMeta();
       },
@@ -223,11 +223,11 @@
         var key = localKey(raw);
         var existing = this.queue.find(function (q) { return q.key === key && q.status !== 'error'; });
         if (existing) {
-          if (source === 'scan') this.toast((existing.name || existing.display_num || raw) + ' is already in this batch. Use + for another copy.');
+          if (source === 'scan') this.toast((existing.title || existing.display_id || raw) + ' is already in this batch. Use + for another copy.');
           return;
         }
         var item = { clientId: ++clientSeq, key: key, raw_value: raw, status: 'pending', source: source, qty: qty || 1,
-          name: '', display_num: '', image_url: '', fixing: false, fixNum: '', fixName: '', fixYear: '', needsName: false };
+          title: '', display_id: '', image_url: '', details: {}, fixing: false, fixNum: '', fixName: '', fixYear: '', needsName: false };
         this.queue.unshift(item);
         this.send(item);
       },
@@ -253,7 +253,7 @@
         if (d.status === 'duplicate') {
           this.queue.splice(idx, 1);
           var other = this.queue.find(function (q) { return q.item_id === d.duplicate_of; });
-          this.toast((d.name || d.display_num || item.raw_value) + ' is already in this batch' + (other ? '. Use + for another copy.' : '.'));
+          this.toast((d.title || d.display_id || item.raw_value) + ' is already in this batch' + (other ? '. Use + for another copy.' : '.'));
           if (!other) this.reloadQueue();
           return;
         }
@@ -308,7 +308,7 @@
       },
 
       async assign(it, withName) {
-        var body = { item_id: it.item_id, set_num: it.fixNum };
+        var body = { item_id: it.item_id, identifier: it.fixNum };
         if (withName) { body.name = it.fixName; body.year = it.fixYear ? parseInt(it.fixYear, 10) : null; }
         try {
           var d = await apiPost('api/session.php?action=assign', body);
@@ -321,7 +321,7 @@
           }
           var keep = { clientId: it.clientId, key: it.key, fixNum: it.fixNum, fixName: it.fixName, fixYear: it.fixYear };
           Object.assign(it, d, keep, { needsName: !!d.needs_name, fixing: !!d.needs_name });
-          if (d.status === 'found' && it.kind === 'barcode') this.toast('Got it. That barcode will be recognised next time.');
+          if (d.status === 'found' && it.input_type === 'barcode') this.toast('Got it. That barcode will be recognised next time.');
         } catch (e) { this.toast(e.message, 'error'); }
       },
 
@@ -457,41 +457,41 @@
       },
       searchSoon() {
         var self = this; clearTimeout(searchTimer);
-        searchTimer = setTimeout(function () { self.loadSets(); }, 250);
+        searchTimer = setTimeout(function () { self.loadItems(); }, 250);
       },
-      async loadSets(more) {
+      async loadItems(more) {
         var my = ++listRequest;
-        var off = more ? this.inv.offset + this.inv.sets.length : 0;
-        var qs = 'action=sets&location=' + encodeURIComponent(this.inv.location) + '&theme=' + encodeURIComponent(this.inv.theme)
+        var off = more ? this.inv.offset + this.inv.items.length : 0;
+        var qs = 'action=items&location=' + encodeURIComponent(this.inv.location) + '&theme=' + encodeURIComponent(this.inv.theme)
           + '&q=' + encodeURIComponent(this.inv.q) + '&sort=' + encodeURIComponent(this.inv.sort) + '&offset=' + off;
         this.inv.loading = true;
         try {
           var d = await apiGet('api/library.php?' + qs);
           if (my !== listRequest) return; // a newer request was sent; drop this answer
-          if (more) { this.inv.sets = this.inv.sets.concat(d.sets); }
-          else { this.inv.sets = d.sets; this.inv.offset = 0; }
+          if (more) { this.inv.items = this.inv.items.concat(d.items); }
+          else { this.inv.items = d.items; this.inv.offset = 0; }
           this.inv.total = d.total; this.inv.hasMore = d.has_more;
         } catch (e) { if (my === listRequest) this.toast(e.message, 'error'); }
         finally { if (my === listRequest) this.inv.loading = false; }
       },
-      openSet(s) {
+      openItem(s) {
         this.detail = Object.assign({}, s, { edit: { quantity: s.quantity, location_id: s.location_id ? String(s.location_id) : '', condition: s.condition || '', notes: s.notes || '' } });
       },
-      async saveSet() {
+      async saveItem() {
         var d = this.detail; if (!d) return;
         try {
-          var r = await apiPost('api/library.php?action=update_set', { set_id: d.id, quantity: d.edit.quantity,
+          var r = await apiPost('api/library.php?action=update_item', { item_id: d.id, quantity: d.edit.quantity,
             location_id: d.edit.location_id ? parseInt(d.edit.location_id, 10) : null, condition: d.edit.condition, notes: d.edit.notes });
-          var i = this.inv.sets.findIndex(function (s) { return s.id === d.id; });
-          if (i >= 0) this.inv.sets.splice(i, 1, r.set);
+          var i = this.inv.items.findIndex(function (s) { return s.id === d.id; });
+          if (i >= 0) this.inv.items.splice(i, 1, r.item);
           this.detail = null; this.toast('Saved.', 'ok'); this.refreshMeta();
         } catch (e) { this.toast(e.message, 'error'); }
       },
-      async deleteSet(d) {
-        if (!confirm('Remove ' + d.display_num + ' ' + d.name + ' from the inventory?')) return;
+      async deleteCatalogItem(d) {
+        if (!confirm('Remove ' + d.display_id + ' ' + d.title + ' from the inventory?')) return;
         try {
-          await apiPost('api/library.php?action=delete_set', { set_id: d.id });
-          this.inv.sets = this.inv.sets.filter(function (s) { return s.id !== d.id; });
+          await apiPost('api/library.php?action=delete_item', { item_id: d.id });
+          this.inv.items = this.inv.items.filter(function (s) { return s.id !== d.id; });
           this.inv.total = Math.max(0, this.inv.total - 1);
           this.detail = null; this.refreshMeta();
         } catch (e) { this.toast(e.message, 'error'); }
@@ -511,7 +511,7 @@
         } catch (e) { this.toast(e.message, 'error'); }
       },
       async deleteLocation(l) {
-        if (!confirm('Delete “' + l.name + '”? Its ' + l.set_count + ' set(s) stay in the inventory with no location.')) return;
+        if (!confirm('Delete “' + l.name + '”? Its ' + l.item_count + ' set(s) stay in the inventory with no location.')) return;
         try {
           await apiPost('api/library.php?action=delete_location', { location_id: l.id });
           if (String(l.id) === this.commitLocation) this.commitLocation = '';

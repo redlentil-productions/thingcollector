@@ -14,7 +14,7 @@ try {
         if ($id === null) {
             tc_fail('item_id is required.', 400);
         }
-        $item = $repo->item($id);
+        $item = $repo->staged($id);
         if (!$item || !$repo->openSession((int)$item['session_id'])) {
             tc_fail('That item is gone, or its batch was already committed.', 404);
         }
@@ -38,8 +38,8 @@ try {
                 tc_fail('That batch is closed.', 404);
             }
             $items = array_map(function ($r) use ($repo) {
-                return tc_item_out($r, $repo);
-            }, $repo->sessionItems($sid));
+                return tc_staged_out($r, $repo);
+            }, $repo->sessionStaged($sid));
             tc_respond(['ok' => true, 'items' => $items]);
 
         case 'set_qty':
@@ -50,14 +50,14 @@ try {
             if ($qty < 0 || $qty > 99) {
                 tc_fail('qty must be 0 to 99.', 400);
             }
-            $repo->setItemQty((int)$item['id'], $qty);
-            tc_respond(['ok' => true] + tc_item_out($repo->item((int)$item['id']), $repo));
+            $repo->setStagedQty((int)$item['id'], $qty);
+            tc_respond(['ok' => true] + tc_staged_out($repo->staged((int)$item['id']), $repo));
 
         case 'remove_item':
             tc_require_method('POST');
             $in = tc_body();
             $item = $openItem($in['item_id'] ?? null);
-            $repo->deleteItem((int)$item['id']);
+            $repo->deleteStaged((int)$item['id']);
             tc_respond(['ok' => true]);
 
         case 'assign':
@@ -66,13 +66,13 @@ try {
             tc_require_method('POST');
             $in = tc_body();
             $item = $openItem($in['item_id'] ?? null);
-            $c = Capture::classify(tc_text($in['set_num'] ?? '', 20));
-            if ($c === null || $c['kind'] !== 'set') {
+            $c = Capture::classify(tc_text($in['identifier'] ?? '', 20));
+            if ($c === null || $c['type'] !== 'identifier') {
                 tc_fail('Enter a set number like 75347 or 6876-1.', 400);
             }
             $id = (int)$item['id'];
             try {
-                $set = tc_resolver($repo)->setDetails($c['key']);
+                $set = tc_resolver($repo)->record($c['key']);
             } catch (UpstreamException $e) {
                 tc_fail($e->getMessage(), 502, $e);
             }
@@ -80,35 +80,35 @@ try {
             if ($set === null) {
                 $name = tc_text($in['name'] ?? '', 120);
                 if ($name === '') {
-                    $repo->resolveItem($id, ['status' => 'not_found', 'upc_title' => $item['upc_title'],
+                    $repo->resolveStaged($id, ['status' => 'not_found', 'upc_title' => $item['upc_title'],
                         'message' => 'Set ' . Capture::displayNumber($c['key']) . ' isn\'t in Rebrickable. Add a name to keep it anyway.']);
-                    tc_respond(['ok' => true, 'needs_name' => true] + tc_item_out($repo->item($id), $repo));
+                    tc_respond(['ok' => true, 'needs_name' => true] + tc_staged_out($repo->staged($id), $repo));
                 }
                 $year = isset($in['year']) ? (int)$in['year'] : 0;
-                $set = ['set_num' => $c['key'], 'name' => $name, 'year' => ($year >= 1949 && $year <= 2100) ? $year : null];
+                $set = ['identifier' => $c['key'], 'title' => $name, 'year' => ($year >= 1949 && $year <= 2100) ? $year : null, 'details' => []];
                 $matchSource = 'manual';
             } else {
                 $matchSource = 'user';
             }
 
             // Learn the barcode either way, so the next box with it resolves instantly.
-            if ($item['kind'] === 'barcode' && Capture::checksumOk($item['item_key'])) {
-                $repo->putBarcodeMap($item['item_key'], $set['set_num'], 'user');
+            if ($item['input_type'] === 'barcode' && Capture::checksumOk($item['item_key'])) {
+                $repo->putBarcodeMap($item['item_key'], $repo->kind(), $set['identifier'], 'user');
             }
 
             // Already in this batch under another code: keep one row. It may be the same
             // box, so don't guess at copies; the + button is there for a second one.
-            $other = $repo->foundItemBySetNum((int)$item['session_id'], $set['set_num'], $id);
+            $other = $repo->foundStagedByIdentifier((int)$item['session_id'], $set['identifier'], $id);
             if ($other) {
-                $repo->deleteItem($id);
-                tc_respond(array_merge(tc_item_out($repo->item((int)$other['id']), $repo),
+                $repo->deleteStaged($id);
+                tc_respond(array_merge(tc_staged_out($repo->staged((int)$other['id']), $repo),
                     ['ok' => true, 'merged_into' => (int)$other['id'], 'removed_item_id' => $id]));
             }
 
-            $repo->resolveItem($id, $set + ['status' => 'found', 'match_source' => $matchSource, 'upc_title' => $item['upc_title']]);
-            $owned = $repo->ownedSet($set['set_num']);
-            $repo->setItemQty($id, $owned ? 0 : max(1, (int)$item['qty']));
-            tc_respond(['ok' => true] + tc_item_out($repo->item($id), $repo));
+            $repo->resolveStaged($id, $set + ['status' => 'found', 'match_source' => $matchSource, 'upc_title' => $item['upc_title']]);
+            $owned = $repo->ownedItem($set['identifier']);
+            $repo->setStagedQty($id, $owned ? 0 : max(1, (int)$item['qty']));
+            tc_respond(['ok' => true] + tc_staged_out($repo->staged($id), $repo));
 
         case 'commit':
             tc_require_method('POST');

@@ -1,8 +1,7 @@
 <?php
-/** Reading the inventory, plus set and location management. */
+/** Reading the catalog, plus item and location management. */
 require __DIR__ . '/bootstrap.php';
 
-const TC_CONDITIONS = ['', 'sealed', 'built', 'in_bin', 'partial', 'missing'];
 
 $action = $_GET['action'] ?? '';
 
@@ -24,17 +23,14 @@ try {
     };
 
     switch ($action) {
-        case 'sets':
+        case 'items':
             $loc = (string)($_GET['location'] ?? 'all');
             $theme = tc_text($_GET['theme'] ?? '', 80);
             $q = tc_text($_GET['q'] ?? '', 100);
             $sort = (string)($_GET['sort'] ?? 'recent');
             $offset = max(0, (int)($_GET['offset'] ?? 0));
-            $res = $repo->listSets($loc, $theme, $q, $sort, $offset);
-            foreach ($res['sets'] as &$s) {
-                $s['display_num'] = Capture::displayNumber($s['set_num']);
-            }
-            unset($s);
+            $res = $repo->listItems($loc, $theme, $q, $sort, $offset);
+            $res['items'] = array_map('tc_catalog_out', $res['items']);
             tc_respond(['ok' => true] + $res);
 
         case 'locations':
@@ -45,12 +41,13 @@ try {
                 'totals' => $repo->totals(),
             ]);
 
-        case 'update_set':
+        case 'update_item':
             tc_require_method('POST');
             $in = tc_body();
-            $id = tc_id($in['set_id'] ?? null);
-            if ($id === null || !$repo->getSet($id)) {
-                tc_fail('That set isn\'t in the inventory.', 404);
+            $id = tc_id($in['item_id'] ?? null);
+            $current = $id !== null ? $repo->getItem($id) : null;
+            if (!$current) {
+                tc_fail('That isn\'t in the catalog.', 404);
             }
             $f = [];
             if (array_key_exists('quantity', $in)) {
@@ -72,33 +69,33 @@ try {
                 }
             }
             if (array_key_exists('condition', $in)) {
-                if (!in_array($in['condition'], TC_CONDITIONS, true)) {
+                $allowed = tc_conditions($current['kind']);
+                $cond = is_string($in['condition']) ? $in['condition'] : '';
+                if ($allowed !== null ? !in_array($cond, $allowed, true) : tc_strlen($cond) > 40) {
                     tc_fail('Unknown condition.', 400);
                 }
-                $f['condition'] = $in['condition'];
+                $f['condition'] = $allowed !== null ? $cond : tc_text($cond, 40);
             }
             if (array_key_exists('notes', $in)) {
                 $n = tc_text($in['notes'], 1000);
                 $f['notes'] = $n !== '' ? $n : null;
             }
-            if (array_key_exists('name', $in)) {
-                $n = tc_text($in['name'], 120);
+            if (array_key_exists('title', $in)) {
+                $n = tc_text($in['title'], 200);
                 if ($n === '') {
                     tc_fail('Name can\'t be empty.', 400);
                 }
-                $f['name'] = $n;
+                $f['title'] = $n;
             }
-            $repo->updateSet($id, $f);
-            $s = $repo->getSet($id);
-            $s['display_num'] = Capture::displayNumber($s['set_num']);
-            tc_respond(['ok' => true, 'set' => $s]);
+            $repo->updateItem($id, $f);
+            tc_respond(['ok' => true, 'item' => tc_catalog_out($repo->getItem($id))]);
 
-        case 'delete_set':
+        case 'delete_item':
             tc_require_method('POST');
             $in = tc_body();
-            $id = tc_id($in['set_id'] ?? null);
-            if ($id === null || !$repo->deleteSet($id)) {
-                tc_fail('That set isn\'t in the inventory.', 404);
+            $id = tc_id($in['item_id'] ?? null);
+            if ($id === null || !$repo->deleteItem($id)) {
+                tc_fail('That isn\'t in the catalog.', 404);
             }
             tc_respond(['ok' => true]);
 

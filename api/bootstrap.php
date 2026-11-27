@@ -216,26 +216,67 @@ function tc_resolver(InventoryRepository $repo): Resolver
 {
     return new Resolver($repo, new RebrickableClient(), new UpcClient());
 }
+/** How an identifier is shown: LEGO drops the "-1" variant suffix (75347-1 -> 75347). */
+function tc_display_id(string $kind, ?string $identifier): ?string
+{
+    if ($identifier === null || $identifier === '') {
+        return null;
+    }
+    return $kind === 'lego' ? Capture::displayNumber($identifier) : $identifier;
+}
+
+/** Allowed condition values for a kind ('' = not set), or null for free text. */
+function tc_conditions(string $kind): ?array
+{
+    $byKind = [
+        'lego' => ['', 'sealed', 'built', 'in_bin', 'partial', 'missing'],
+    ];
+    return $byKind[$kind] ?? null;
+}
+
+/** One shape for a catalog item, used by every endpoint that returns one. */
+function tc_catalog_out(array $row): array
+{
+    return [
+        'id' => (int)$row['id'],
+        'kind' => $row['kind'],
+        'identifier' => $row['identifier'],
+        'display_id' => tc_display_id($row['kind'], $row['identifier']),
+        'title' => $row['title'],
+        'creator' => $row['creator'],
+        'year' => $row['year'] !== null ? (int)$row['year'] : null,
+        'image_url' => $row['image_url'],
+        'barcode' => $row['barcode'],
+        'quantity' => (int)$row['quantity'],
+        'condition' => $row['condition'],
+        'notes' => $row['notes'],
+        'location_id' => $row['location_id'] !== null ? (int)$row['location_id'] : null,
+        'location' => $row['location'] ?? null,
+        'details' => (object)InventoryRepository::details($row['details']),
+        'added_at' => $row['added_at'],
+        'updated_at' => $row['updated_at'],
+    ];
+}
 
 /** One shape for a staged item, used by every endpoint that returns one. */
-function tc_item_out(array $row, InventoryRepository $repo): array
+function tc_staged_out(array $row, InventoryRepository $repo): array
 {
-    $owned = !empty($row['set_num']) ? $repo->ownedSet($row['set_num']) : null;
+    $owned = !empty($row['identifier']) ? $repo->ownedItem($row['identifier']) : null;
     return [
         'item_id' => (int)$row['id'],
         'status' => $row['status'],
-        'kind' => $row['kind'],
+        'input_type' => $row['input_type'],
         'source' => $row['source'],
         'raw_value' => $row['raw_value'],
         'item_key' => $row['item_key'],
-        'set_num' => $row['set_num'],
-        'display_num' => $row['set_num'] ? Capture::displayNumber($row['set_num']) : null,
-        'name' => $row['name'],
+        'kind' => $row['kind'],
+        'identifier' => $row['identifier'],
+        'display_id' => tc_display_id($row['kind'], $row['identifier']),
+        'title' => $row['title'],
+        'creator' => $row['creator'],
         'year' => $row['year'] !== null ? (int)$row['year'] : null,
-        'theme' => $row['theme'],
-        'subtheme' => $row['subtheme'],
-        'num_parts' => $row['num_parts'] !== null ? (int)$row['num_parts'] : null,
         'image_url' => $row['image_url'],
+        'details' => (object)InventoryRepository::details($row['details']),
         'match_source' => $row['match_source'],
         'upc_title' => $row['upc_title'],
         'qty' => (int)$row['qty'],

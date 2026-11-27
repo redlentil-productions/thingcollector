@@ -129,9 +129,9 @@ $me = tc_me($auth, new Accounts(Database::connection()));
       <button class="btn small" @click="signOut()" :title="'Signed in as ' + me.user.email">Sign out</button>
     </div>
   </header>
-  <div class="totals" x-show="totals.sets > 0">
-    <span><b x-text="totals.sets.toLocaleString()"></b> sets</span>
-    <span x-show="totals.copies !== totals.sets"><b x-text="totals.copies.toLocaleString()"></b> boxes</span>
+  <div class="totals" x-show="totals.items > 0">
+    <span><b x-text="totals.items.toLocaleString()"></b> sets</span>
+    <span x-show="totals.copies !== totals.items"><b x-text="totals.copies.toLocaleString()"></b> boxes</span>
     <span><b x-text="totals.pieces.toLocaleString()"></b> pieces</span>
   </div>
 
@@ -198,15 +198,15 @@ $me = tc_me($auth, new Accounts(Database::connection()));
           </div>
           <div class="body">
             <div class="line1">
-              <span class="num" x-text="it.display_num || it.raw_value"></span>
+              <span class="num" x-text="it.display_id || it.raw_value"></span>
               <span class="status" x-text="statusLabel(it)"></span>
               <button class="x" title="Remove from batch" @click="removeItem(it)">×</button>
             </div>
-            <div class="name" x-text="it.name || (it.status==='pending' ? 'Looking up…' : '')"></div>
+            <div class="name" x-text="it.title || (it.status==='pending' ? 'Looking up…' : '')"></div>
             <div class="meta" x-show="it.status==='found'">
-              <span x-text="[it.theme, it.subtheme].filter(Boolean).join(' › ')"></span>
+              <span x-text="[it.details.theme, it.details.subtheme].filter(Boolean).join(' › ')"></span>
               <span x-show="it.year" x-text="it.year"></span>
-              <span x-show="it.num_parts" x-text="(it.num_parts||0).toLocaleString() + ' pcs'"></span>
+              <span x-show="it.details.num_parts" x-text="(it.details.num_parts||0).toLocaleString() + ' pcs'"></span>
             </div>
             <div class="via" x-show="it.match_source==='upcitemdb' && it.upc_title">
               Matched from listing “<span x-text="it.upc_title"></span>”.
@@ -263,16 +263,16 @@ $me = tc_me($auth, new Accounts(Database::connection()));
   <main x-show="tab==='inventory'" class="panel inventory">
     <div class="filters">
       <input type="search" placeholder="Search name, number, theme, notes" x-model="inv.q" @input="searchSoon()">
-      <select x-model="inv.location" @change="loadSets()">
+      <select x-model="inv.location" @change="loadItems()">
         <option value="all">All locations</option>
         <option value="none">No location</option>
-        <template x-for="l in locations" :key="l.id"><option :value="String(l.id)" x-text="l.name + ' (' + l.set_count + ')'"></option></template>
+        <template x-for="l in locations" :key="l.id"><option :value="String(l.id)" x-text="l.name + ' (' + l.item_count + ')'"></option></template>
       </select>
-      <select x-model="inv.theme" @change="loadSets()">
+      <select x-model="inv.theme" @change="loadItems()">
         <option value="">All themes</option>
-        <template x-for="t in themes" :key="t.theme"><option :value="t.theme" x-text="t.theme + ' (' + t.set_count + ')'"></option></template>
+        <template x-for="t in themes" :key="t.theme"><option :value="t.theme" x-text="t.theme + ' (' + t.item_count + ')'"></option></template>
       </select>
-      <select x-model="inv.sort" @change="loadSets()">
+      <select x-model="inv.sort" @change="loadItems()">
         <option value="recent">Recently added</option>
         <option value="number">Set number</option>
         <option value="name">Name</option>
@@ -283,20 +283,20 @@ $me = tc_me($auth, new Accounts(Database::connection()));
       <a class="btn" href="api/library.php?action=export">Export CSV</a>
     </div>
     <p class="hint" x-text="inv.total === 1 ? '1 set' : (inv.total.toLocaleString() + ' sets')"></p>
-    <p class="empty" x-show="!inv.loading && inv.sets.length === 0">No sets here yet.</p>
+    <p class="empty" x-show="!inv.loading && inv.items.length === 0">No sets here yet.</p>
 
     <div class="grid">
-      <template x-for="s in inv.sets" :key="s.id">
-        <button class="card" @click="openSet(s)">
+      <template x-for="s in inv.items" :key="s.id">
+        <button class="card" @click="openItem(s)">
           <div class="img"><img x-show="s.image_url" :src="s.image_url" alt="" loading="lazy"></div>
-          <div class="num"><span x-text="s.display_num"></span><span class="q" x-show="s.quantity != 1" x-text="'×' + s.quantity"></span></div>
-          <div class="name" x-text="s.name"></div>
-          <div class="meta"><span x-text="s.theme || ''"></span><span x-show="s.year" x-text="s.year"></span></div>
+          <div class="num"><span x-text="s.display_id"></span><span class="q" x-show="s.quantity != 1" x-text="'×' + s.quantity"></span></div>
+          <div class="name" x-text="s.title"></div>
+          <div class="meta"><span x-text="s.details.theme || ''"></span><span x-show="s.year" x-text="s.year"></span></div>
           <div class="loc" x-show="s.location" x-text="s.location"></div>
         </button>
       </template>
     </div>
-    <div class="more" x-show="inv.hasMore"><button class="btn" @click="loadSets(true)" :disabled="inv.loading">Show more</button></div>
+    <div class="more" x-show="inv.hasMore"><button class="btn" @click="loadItems(true)" :disabled="inv.loading">Show more</button></div>
   </main>
 
   <!-- ============================== LOCATIONS ============================== -->
@@ -313,7 +313,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
           <template x-if="editLoc.id !== l.id">
             <div class="row">
               <div class="grow"><b x-text="l.name"></b> <span class="hint" x-text="l.note || ''"></span></div>
-              <span class="hint" x-text="l.set_count + (l.set_count == 1 ? ' set' : ' sets')"></span>
+              <span class="hint" x-text="l.item_count + (l.item_count == 1 ? ' set' : ' sets')"></span>
               <button class="btn small" @click="viewLocation(l)">View</button>
               <button class="btn small" @click="editLoc = { id: l.id, name: l.name, note: l.note || '' }">Rename</button>
               <button class="btn small danger" @click="deleteLocation(l)">Delete</button>
@@ -377,16 +377,16 @@ $me = tc_me($auth, new Accounts(Database::connection()));
         <div>
           <button class="x close" @click="detail = null" aria-label="Close">×</button>
           <div class="sheet-img"><img x-show="detail.image_url" :src="detail.image_url" alt=""></div>
-          <h2><span class="num" x-text="detail.display_num"></span> <span x-text="detail.name"></span></h2>
+          <h2><span class="num" x-text="detail.display_id"></span> <span x-text="detail.title"></span></h2>
           <p class="meta">
-            <span x-text="[detail.theme, detail.subtheme].filter(Boolean).join(' › ')"></span>
+            <span x-text="[detail.details.theme, detail.details.subtheme].filter(Boolean).join(' › ')"></span>
             <span x-show="detail.year" x-text="detail.year"></span>
-            <span x-show="detail.num_parts" x-text="(detail.num_parts||0).toLocaleString() + ' pieces'"></span>
+            <span x-show="detail.details.num_parts" x-text="(detail.details.num_parts||0).toLocaleString() + ' pieces'"></span>
           </p>
           <p class="links">
-            <a :href="'https://rebrickable.com/sets/' + encodeURIComponent(detail.set_num) + '/'" target="_blank" rel="noopener">Rebrickable</a>
-            <a :href="'https://brickset.com/sets/' + encodeURIComponent(detail.set_num)" target="_blank" rel="noopener">Brickset</a>
-            <a :href="'https://www.lego.com/en-us/service/building-instructions/' + encodeURIComponent(detail.display_num)" target="_blank" rel="noopener">Instructions</a>
+            <a :href="'https://rebrickable.com/sets/' + encodeURIComponent(detail.identifier) + '/'" target="_blank" rel="noopener">Rebrickable</a>
+            <a :href="'https://brickset.com/sets/' + encodeURIComponent(detail.identifier)" target="_blank" rel="noopener">Brickset</a>
+            <a :href="'https://www.lego.com/en-us/service/building-instructions/' + encodeURIComponent(detail.display_id)" target="_blank" rel="noopener">Instructions</a>
           </p>
           <div class="form">
             <label>Quantity <input type="number" min="0" max="999" x-model.number="detail.edit.quantity"></label>
@@ -410,8 +410,8 @@ $me = tc_me($auth, new Accounts(Database::connection()));
           </div>
           <p class="hint" x-show="detail.barcode" x-text="'Barcode ' + detail.barcode"></p>
           <div class="row end">
-            <button class="btn danger" @click="deleteSet(detail)">Remove from inventory</button>
-            <button class="btn primary" @click="saveSet()">Save</button>
+            <button class="btn danger" @click="deleteCatalogItem(detail)">Remove from inventory</button>
+            <button class="btn primary" @click="saveItem()">Save</button>
           </div>
         </div>
       </template>

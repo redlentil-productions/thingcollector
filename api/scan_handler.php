@@ -28,56 +28,56 @@ try {
     if (!$repo->openSession($sessionId)) {
         tc_fail('That batch is closed. Reload to start a new one.', 404);
     }
-    if ($repo->countItems($sessionId) >= TC_SESSION_ITEM_LIMIT) {
+    if ($repo->countStaged($sessionId) >= TC_SESSION_ITEM_LIMIT) {
         tc_fail('This batch is full (' . TC_SESSION_ITEM_LIMIT . ' items). Commit it and start another.', 409);
     }
 
     // Validate
     $c = Capture::classify($raw);
     if ($c === null) {
-        $id = $repo->insertItem($sessionId, $raw, 'barcode', $raw, $source, 'not_found', $qtyIn,
+        $id = $repo->insertStaged($sessionId, $raw, 'barcode', $raw, $source, 'not_found', $qtyIn,
             'Couldn\'t read that as a box barcode or a set number.');
-        tc_respond(['ok' => true] + tc_item_out($repo->item($id), $repo));
+        tc_respond(['ok' => true] + tc_staged_out($repo->staged($id), $repo));
     }
 
     // De-duplicate within the batch
-    $existing = $repo->activeItemByKey($sessionId, $c['key']);
+    $existing = $repo->activeStagedByKey($sessionId, $c['key']);
     if ($existing) {
-        $repo->insertItem($sessionId, $raw, $c['kind'], $c['key'], $source, 'duplicate', 1);
-        tc_respond(array_merge(tc_item_out($existing, $repo),
+        $repo->insertStaged($sessionId, $raw, $c['type'], $c['key'], $source, 'duplicate', 1);
+        tc_respond(array_merge(tc_staged_out($existing, $repo),
             ['ok' => true, 'status' => 'duplicate', 'duplicate_of' => (int)$existing['id']]));
     }
 
     // Stage as pending, then enrich
-    $id = $repo->insertItem($sessionId, $raw, $c['kind'], $c['key'], $source, 'pending', $qtyIn);
+    $id = $repo->insertStaged($sessionId, $raw, $c['type'], $c['key'], $source, 'pending', $qtyIn);
     try {
-        $r = tc_resolver($repo)->resolve($c['kind'], $c['key']);
+        $r = tc_resolver($repo)->resolve($c['type'], $c['key']);
     } catch (UpstreamException $e) {
-        $repo->resolveItem($id, ['status' => 'error', 'message' => $e->getMessage()]);
+        $repo->resolveStaged($id, ['status' => 'error', 'message' => $e->getMessage()]);
         error_log('[ThingCollector] lookup failed: ' . $e->getMessage());
-        tc_respond(['ok' => false, 'error' => $e->getMessage()] + tc_item_out($repo->item($id), $repo), 502);
+        tc_respond(['ok' => false, 'error' => $e->getMessage()] + tc_staged_out($repo->staged($id), $repo), 502);
     }
 
     // The same set reached by a different code (typed number, then the box barcode)
     if ($r['status'] === 'found') {
-        $other = $repo->foundItemBySetNum($sessionId, $r['set_num'], $id);
+        $other = $repo->foundStagedByIdentifier($sessionId, $r['identifier'], $id);
         if ($other) {
-            $repo->resolveItem($id, ['status' => 'duplicate'] + $r);
-            tc_respond(array_merge(tc_item_out($other, $repo),
+            $repo->resolveStaged($id, ['status' => 'duplicate'] + $r);
+            tc_respond(array_merge(tc_staged_out($other, $repo),
                 ['ok' => true, 'status' => 'duplicate', 'duplicate_of' => (int)$other['id']]));
         }
     }
 
-    $repo->resolveItem($id, $r);
+    $repo->resolveStaged($id, $r);
     if ($r['status'] === 'found') {
         // Already owned: default to adding no extra copies, so re-scanning is safe.
-        if ($repo->ownedSet($r['set_num'])) {
-            $repo->setItemQty($id, 0);
+        if ($repo->ownedItem($r['identifier'])) {
+            $repo->setStagedQty($id, 0);
         }
     }
     $repo->deleteErrorRows($sessionId, $c['key'], $id);
 
-    tc_respond(['ok' => true] + tc_item_out($repo->item($id), $repo));
+    tc_respond(['ok' => true] + tc_staged_out($repo->staged($id), $repo));
 } catch (Throwable $e) {
     tc_fail('Something went wrong saving that scan.', 500, $e);
 }

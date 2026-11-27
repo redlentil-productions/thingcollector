@@ -229,10 +229,14 @@ $me = tc_me($auth, new Accounts(Database::connection()));
               <span x-text="it.upc_title + '. This looks like the ' + [it.details.country, it.year, it.details.label, it.details.catalog_no].filter(Boolean).join(' · ') + ' one.'"></span>
               <button class="link" @click="showReleases(it)" x-text="it.choosing ? 'Hide' : 'Change'"></button>
             </div>
+            <div class="via" x-show="it.status==='not_found' && it.match_source==='musicbrainz_several'">
+              <span x-text="it.upc_title + '.'"></span>
+              <button class="link" @click="showReleases(it)" x-text="it.choosing ? 'Hide the list' : 'Show them'"></button>
+            </div>
             <ul class="releases" x-show="it.choosing">
               <template x-for="r in it.releases" :key="r.identifier">
                 <li><button class="link" @click="pickRelease(it, r)" :disabled="r.identifier === it.identifier"
-                  x-text="[r.country || '?', r.date || 'no date', r.label, r.catalog_no, r.format, r.tracks ? r.tracks + ' tracks' : ''].filter(Boolean).join(' · ') + (r.identifier === it.identifier ? '  (chosen)' : '')"></button></li>
+                  x-text="(it.status === 'found' ? '' : [r.creator, r.title].filter(Boolean).join(' – ') + ': ') + [r.country || '?', r.date || 'no date', r.label, r.catalog_no, r.format, r.tracks ? r.tracks + ' tracks' : ''].filter(Boolean).join(' · ') + (r.identifier === it.identifier ? '  (chosen)' : '')"></button></li>
               </template>
             </ul>
             <div class="msg" x-show="it.message && it.status!=='found'" x-text="it.message"></div>

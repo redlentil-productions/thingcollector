@@ -66,6 +66,12 @@ $mixed = [
 check(MusicSource::choose($mixed, 'US')['identifier'] === 'b', 'a plain CD beats the preferred country');
 check(MusicSource::choose([$mixed[0], $mixed[2]], 'US')['identifier'] === 'a', 'any kind of CD beats a cassette');
 
+check(MusicSource::albumCount($releases) === 1, 'the 10 Abbey Road releases are one album');
+check(MusicSource::albumCount([['title' => 'Abbey Road', 'creator' => 'The Beatles'], ['title' => 'Abbey Road (Remastered)', 'creator' => 'the beatles']]) === 1,
+    'a "(Remastered)" note and letter case don\'t make a different album');
+check(MusicSource::albumCount([['title' => 'Acoustic Dreams', 'creator' => 'Dream Theater'], ['title' => 'Abbey Road', 'creator' => 'The Beatles']]) === 2,
+    'different albums under one barcode are spotted');
+
 echo "Reading what's scanned or typed\n";
 $src = (new ReflectionClass(MusicSource::class))->newInstanceWithoutConstructor();
 check($src->classify('077774644624') === ['type' => 'barcode', 'key' => '0077774644624'], 'a 12-digit UPC');

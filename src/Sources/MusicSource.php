@@ -63,9 +63,16 @@ final class MusicSource implements LookupSource
         if (!$releases) {
             return ['status' => 'not_found', 'message' => 'MusicBrainz doesn\'t know this barcode. Add the CD by hand.'];
         }
+        $n = count($releases);
+        $albums = self::albumCount($releases);
+        if ($albums > 1) {
+            // Different albums under one barcode (a data mistake, or a reused code): don't guess.
+            return ['status' => 'not_found', 'match_source' => 'musicbrainz_several',
+                'upc_title' => $albums . ' different albums share this barcode on MusicBrainz',
+                'message' => 'Pick yours from the list, or add the CD by hand.'];
+        }
         $best = self::choose($releases, defined('TC_MUSIC_COUNTRY') ? (string)TC_MUSIC_COUNTRY : '');
         $rec = self::record_of($best);
-        $n = count($releases);
         if ($n === 1) {
             return $rec + ['status' => 'found', 'match_source' => 'musicbrainz'];
         }
@@ -124,6 +131,20 @@ final class MusicSource implements LookupSource
             return self::rank($a, $country) <=> self::rank($b, $country);
         });
         return $list;
+    }
+
+    /**
+     * How many different albums the releases are: same artist and title (ignoring case and a
+     * trailing note in brackets, e.g. "(Remastered)") count as one album in several versions.
+     */
+    public static function albumCount(array $releases): int
+    {
+        $seen = [];
+        foreach ($releases as $r) {
+            $title = preg_replace('/\s*[\(\[][^\)\]]*[\)\]]\s*$/u', '', (string)$r['title']);
+            $seen[mb_strtolower((string)$r['creator'] . "\n" . trim((string)$title))] = true;
+        }
+        return count($seen);
     }
 
     /** The likeliest release: a plain CD, then the preferred country, then the earliest date. */

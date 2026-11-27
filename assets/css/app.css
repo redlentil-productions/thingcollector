@@ -198,5 +198,6 @@ textarea { width: 100%; resize: vertical; }
 .logo.big { width: 48px; height: 48px; padding: 6px; gap: 5px; margin: 0 auto; }
 .releases { list-style: none; margin: 6px 0 0; padding: 0; font-size: .85rem; }
 .releases li { margin: 2px 0; }
+.releases button { text-align: left; }
 .releases button:disabled { color: var(--muted); text-decoration: none; cursor: default; }
 .meta.fields > span { margin-right: 10px; }

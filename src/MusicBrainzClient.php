@@ -76,7 +76,7 @@ final class MusicBrainzClient
         $labels = [];
         $catalogs = [];
         foreach ($r['label-info'] ?? [] as $li) {
-            if (!empty($li['label']['name'])) {
+            if (!empty($li['label']['name']) && $li['label']['name'] !== '[no label]') {
                 $labels[] = (string)$li['label']['name'];
             }
             if (!empty($li['catalog-number']) && $li['catalog-number'] !== '[none]') {
@@ -110,8 +110,15 @@ final class MusicBrainzClient
     /** Body of a 200 answer; null on 404 when $nullOn404; UpstreamException otherwise. */
     private function get(string $pathAndQuery, bool $nullOn404 = false): ?string
     {
+        $url = rtrim(TC_MUSICBRAINZ_BASE, '/') . $pathAndQuery;
         $this->wait();
-        $res = HttpClient::get(rtrim(TC_MUSICBRAINZ_BASE, '/') . $pathAndQuery);
+        $res = HttpClient::get($url);
+        if ($res['status'] === 503) {
+            // MusicBrainz is often briefly busy: one more try after a pause, then give up.
+            usleep(1500000);
+            $this->wait();
+            $res = HttpClient::get($url);
+        }
         if ($res['status'] === 404 && $nullOn404) {
             return null;
         }

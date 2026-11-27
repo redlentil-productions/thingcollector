@@ -36,6 +36,10 @@ define('TC_ALLOW_ANY_GOOGLE_ACCOUNT', false);
 // the cookie then belongs to whichever host set it, which is the safe default.
 define('TC_COOKIE_DOMAIN', '');
 
+// Kinds of collection people can start (see kinds/). [] means all of them,
+// e.g. ['lego', 'books'] to offer only those. Existing collections keep working.
+define('TC_KINDS', []);
+
 // How long a browser stays signed in without being used.
 define('TC_SESSION_DAYS', 30);
 define('TC_GOOGLE_CERTS_URL', 'https://www.googleapis.com/oauth2/v1/certs');
@@ -55,6 +59,7 @@ define('TC_DB_PATH', __DIR__ . '/data/thingcollector.db');
 define('TC_REBRICKABLE_BASE', 'https://rebrickable.com/api/v3/lego');
 define('TC_UPCITEMDB_TRIAL', 'https://api.upcitemdb.com/prod/trial/lookup');
 define('TC_UPCITEMDB_V1', 'https://api.upcitemdb.com/prod/v1/lookup');
+define('TC_OPENLIBRARY_BASE', 'https://openlibrary.org'); // books; free, no key
 define('TC_HTTP_CONNECT_TIMEOUT', 5);
 define('TC_HTTP_TIMEOUT', 8);
 define('TC_USER_AGENT', 'ThingCollector/0.1 (+https://github.com/aswartzell/thingcollector)');

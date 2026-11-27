@@ -12,6 +12,7 @@ require dirname(__DIR__) . '/src/Capture.php';
 require dirname(__DIR__) . '/src/Kinds.php';
 require dirname(__DIR__) . '/src/Sources/LookupSource.php';
 require dirname(__DIR__) . '/src/Sources/NoSource.php';
+require dirname(__DIR__) . '/src/Isbn.php';
 
 $failures = 0;
 function check(bool $ok, string $what): void
@@ -25,14 +26,14 @@ function check(bool $ok, string $what): void
 
 echo "Kind definitions\n";
 $files = glob(dirname(__DIR__) . '/kinds/*.php') ?: [];
-check(count($files) >= 2, count($files) . ' definition files');
+check(count($files) >= 3, count($files) . ' definition files');
 foreach ($files as $file) {
     $def = require $file;
     $problems = is_array($def) ? Kinds::problems($def, $file) : ['the file must return an array'];
     check($problems === [], basename($file) . ($problems ? ': ' . implode('; ', $problems) : ' is valid'));
 }
-check(array_keys(Kinds::all()) === ['generic', 'lego'], 'both kinds load');
-check(array_keys(Kinds::enabled()) === ['lego', 'generic'], 'LEGO first, generic last in the New collection menu');
+check(array_keys(Kinds::all()) === ['books', 'generic', 'lego'], 'all three kinds load');
+check(array_keys(Kinds::enabled()) === ['books', 'lego', 'generic'], 'hand-filled kind last in the New collection menu');
 
 echo "LEGO reads the same as before kinds existed\n";
 $lego = Kinds::get('lego');
@@ -44,6 +45,11 @@ $client = Kinds::client('lego');
 check(array_column($client['sorts'], 'label') === ['Recently added', 'Set number', 'Name', 'Theme', 'Year (newest)', 'Pieces (most)'],
     'sort menu in the same order');
 check($client['has_source'] && !$client['manual'], 'looked up, not typed in');
+
+echo "Books\n";
+$b = Kinds::client('books');
+check($b['has_source'] && $b['manual'] && $b['words']['creator'] === 'Author', 'looked up by ISBN, can also be filled in by hand, with an author');
+check(array_keys(Kinds::fields('books', 'filter')) === ['publisher'] && Kinds::displayId('books', '9780553380163') === '9780553380163', 'publisher filter; ISBN shown as stored');
 
 echo "Generic\n";
 $g = Kinds::client('generic');

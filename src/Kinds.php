@@ -72,6 +72,8 @@ final class Kinds
         switch ($def['source']) {
             case 'lego':
                 return new LegoSource($repo, new RebrickableClient(), new UpcClient());
+            case 'books':
+                return new BookSource($repo, new OpenLibraryClient());
             default:
                 return new NoSource($def);
         }
@@ -221,7 +223,7 @@ final class Kinds
         if (!isset($def['name']) || !is_string($def['name']) || $def['name'] === '') {
             $p[] = 'name is required';
         }
-        $sources = ['lego'];
+        $sources = ['lego', 'books'];
         if (isset($def['source']) && !in_array($def['source'], $sources, true)) {
             $p[] = 'unknown source "' . $def['source'] . '" (known: ' . implode(', ', $sources) . ', or null)';
         }

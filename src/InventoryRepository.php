@@ -1,9 +1,13 @@
 <?php
 
 /**
- * Every inventory SQL statement. One instance works on one collection: every
- * query on sets, locations and batches is limited to $this->cid, so one
+ * Every catalog SQL statement. One instance works on one collection: every
+ * query on items, locations and batches is limited to $this->cid, so one
  * person's request can never read or change another collection.
+ *
+ * Two kinds of row are called items here:
+ * - staged items (capture_items): scans waiting in a batch; methods say "staged"
+ * - items (items): the catalog itself
  */
 final class InventoryRepository
 {
@@ -11,6 +15,8 @@ final class InventoryRepository
     private $db;
     /** @var int */
     private $cid;
+    /** @var string|null */
+    private $kind = null;
 
     public function __construct(PDO $db, int $collectionId)
     {
@@ -23,7 +29,30 @@ final class InventoryRepository
         return gmdate('Y-m-d\TH:i:s.000\Z');
     }
 
-    // ------------------------------------------------------------ sessions
+    /** The collection's kind, e.g. 'lego'. */
+    public function kind(): string
+    {
+        if ($this->kind === null) {
+            $st = $this->db->prepare('SELECT kind FROM collections WHERE id = :c');
+            $st->execute([':c' => $this->cid]);
+            $this->kind = (string)($st->fetchColumn() ?: 'lego');
+        }
+        return $this->kind;
+    }
+
+    /** details JSON text -> array (never null). */
+    public static function details($json): array
+    {
+        $d = is_string($json) ? json_decode($json, true) : null;
+        return is_array($d) ? $d : [];
+    }
+
+    private static function detailsJson(array $d): string
+    {
+        return $d ? json_encode($d, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : '{}';
+    }
+
+    // ------------------------------------------------------------ batches
 
     public function startSession(?string $label): int
     {
@@ -47,21 +76,19 @@ final class InventoryRepository
         return $st->rowCount() > 0;
     }
 
-    public function countItems(int $sessionId): int
+    public function countStaged(int $sessionId): int
     {
         $st = $this->db->prepare('SELECT COUNT(*) FROM capture_items WHERE session_id = :s');
         $st->execute([':s' => $sessionId]);
         return (int)$st->fetchColumn();
     }
 
-    public function sessionItems(int $sessionId): array
+    public function sessionStaged(int $sessionId): array
     {
         $st = $this->db->prepare(
-            "SELECT i.*, s.id AS owned_id, s.quantity AS owned_qty, l.name AS owned_location
-               FROM capture_items i
-               LEFT JOIN sets s ON s.set_num = i.set_num AND s.collection_id = :c
-               LEFT JOIN locations l ON l.id = s.location_id
-              WHERE i.session_id = :s AND i.status <> 'duplicate'
+            "SELECT i.* FROM capture_items i
+               JOIN capture_sessions c ON c.id = i.session_id
+              WHERE i.session_id = :s AND c.collection_id = :c AND i.status <> 'duplicate'
               ORDER BY i.id DESC"
         );
         $st->execute([':s' => $sessionId, ':c' => $this->cid]);
@@ -70,7 +97,7 @@ final class InventoryRepository
 
     // ------------------------------------------------------------ staged items
 
-    public function activeItemByKey(int $sessionId, string $key)
+    public function activeStagedByKey(int $sessionId, string $key)
     {
         $st = $this->db->prepare(
             "SELECT * FROM capture_items WHERE session_id = :s AND item_key = :k
@@ -80,17 +107,17 @@ final class InventoryRepository
         return $st->fetch() ?: null;
     }
 
-    public function foundItemBySetNum(int $sessionId, string $setNum, int $exceptId)
+    public function foundStagedByIdentifier(int $sessionId, string $identifier, int $exceptId)
     {
         $st = $this->db->prepare(
-            "SELECT * FROM capture_items WHERE session_id = :s AND set_num = :n
+            "SELECT * FROM capture_items WHERE session_id = :s AND identifier = :n
                 AND status = 'found' AND id <> :x ORDER BY id LIMIT 1"
         );
-        $st->execute([':s' => $sessionId, ':n' => $setNum, ':x' => $exceptId]);
+        $st->execute([':s' => $sessionId, ':n' => $identifier, ':x' => $exceptId]);
         return $st->fetch() ?: null;
     }
 
-    public function item(int $id)
+    public function staged(int $id)
     {
         $st = $this->db->prepare(
             'SELECT i.* FROM capture_items i JOIN capture_sessions c ON c.id = i.session_id
@@ -100,30 +127,31 @@ final class InventoryRepository
         return $st->fetch() ?: null;
     }
 
-    public function insertItem(int $sessionId, string $raw, string $kind, string $key, string $source, string $status, int $qty, ?string $message = null): int
+    /** @param string $inputType 'barcode' or 'identifier' */
+    public function insertStaged(int $sessionId, string $raw, string $inputType, string $key, string $source, string $status, int $qty, ?string $message = null): int
     {
         $st = $this->db->prepare(
-            'INSERT INTO capture_items (session_id, raw_value, kind, item_key, source, status, qty, message)
-             VALUES (:s, :r, :k, :key, :src, :st, :q, :m)'
+            'INSERT INTO capture_items (session_id, raw_value, input_type, item_key, source, status, kind, qty, message)
+             VALUES (:s, :r, :t, :key, :src, :st, :kind, :q, :m)'
         );
-        $st->execute([':s' => $sessionId, ':r' => $raw, ':k' => $kind, ':key' => $key,
-            ':src' => $source, ':st' => $status, ':q' => $qty, ':m' => $message]);
+        $st->execute([':s' => $sessionId, ':r' => $raw, ':t' => $inputType, ':key' => $key,
+            ':src' => $source, ':st' => $status, ':kind' => $this->kind(), ':q' => $qty, ':m' => $message]);
         return (int)$this->db->lastInsertId();
     }
 
-    /** Write a lookup result onto a staged item. */
-    public function resolveItem(int $id, array $r): void
+    /** Write a lookup result (the Resolver's shape) onto a staged item. */
+    public function resolveStaged(int $id, array $r): void
     {
         $st = $this->db->prepare(
-            'UPDATE capture_items SET status = :st, set_num = :n, match_source = :ms, name = :name,
-                    year = :y, theme = :t, subtheme = :sub, num_parts = :p, image_url = :img,
+            'UPDATE capture_items SET status = :st, identifier = :n, match_source = :ms, title = :title,
+                    creator = :cr, year = :y, image_url = :img, details = :d,
                     upc_title = :ut, message = :msg, resolved_at = :now
               WHERE id = :id'
         );
         $st->execute([
-            ':st' => $r['status'], ':n' => $r['set_num'] ?? null, ':ms' => $r['match_source'] ?? null,
-            ':name' => $r['name'] ?? null, ':y' => $r['year'] ?? null, ':t' => $r['theme'] ?? null,
-            ':sub' => $r['subtheme'] ?? null, ':p' => $r['num_parts'] ?? null, ':img' => $r['image_url'] ?? null,
+            ':st' => $r['status'], ':n' => $r['identifier'] ?? null, ':ms' => $r['match_source'] ?? null,
+            ':title' => $r['title'] ?? null, ':cr' => $r['creator'] ?? null, ':y' => $r['year'] ?? null,
+            ':img' => $r['image_url'] ?? null, ':d' => self::detailsJson($r['details'] ?? []),
             ':ut' => $r['upc_title'] ?? null, ':msg' => $r['message'] ?? null, ':now' => $this->now(), ':id' => $id,
         ]);
     }
@@ -137,7 +165,7 @@ final class InventoryRepository
         $st->execute([':s' => $sessionId, ':k' => $key, ':id' => $keepId]);
     }
 
-    public function setItemQty(int $id, int $qty): void
+    public function setStagedQty(int $id, int $qty): void
     {
         $st = $this->db->prepare(
             'UPDATE capture_items SET qty = :q WHERE id = :id
@@ -146,7 +174,7 @@ final class InventoryRepository
         $st->execute([':q' => $qty, ':id' => $id, ':c' => $this->cid]);
     }
 
-    public function deleteItem(int $id): void
+    public function deleteStaged(int $id): void
     {
         $st = $this->db->prepare(
             'DELETE FROM capture_items WHERE id = :id
@@ -158,9 +186,9 @@ final class InventoryRepository
     // ------------------------------------------------------------ commit
 
     /**
-     * One transaction. New sets are inserted with the staged quantity; sets already
-     * owned get the staged quantity added (default 0 for those, so re-scans are safe)
-     * and move to the chosen location (never off one).
+     * One transaction. New items are inserted with the staged quantity; items already
+     * in the catalog get the staged quantity added (default 0 for those, so re-scans are
+     * safe) and move to the chosen location (never off one).
      */
     public function commitSession(int $sessionId, ?int $locationId): array
     {
@@ -170,13 +198,14 @@ final class InventoryRepository
             $items->execute([':s' => $sessionId]);
             $rows = $items->fetchAll();
 
-            $find = $this->db->prepare('SELECT id FROM sets WHERE set_num = :n AND collection_id = :c');
+            $find = $this->db->prepare('SELECT id FROM items WHERE identifier = :n AND collection_id = :c');
             $ins = $this->db->prepare(
-                'INSERT INTO sets (collection_id, set_num, name, year, theme, subtheme, num_parts, image_url, barcode, quantity, location_id, session_id)
-                 VALUES (:c, :n, :name, :y, :t, :sub, :p, :img, :bc, :q, :loc, :s)'
+                'INSERT INTO items (collection_id, kind, identifier, title, creator, year, image_url, barcode, details,
+                                    quantity, location_id, session_id)
+                 VALUES (:c, :kind, :n, :title, :cr, :y, :img, :bc, :d, :q, :loc, :s)'
             );
             $upd = $this->db->prepare(
-                'UPDATE sets SET quantity = quantity + :q,
+                'UPDATE items SET quantity = quantity + :q,
                         location_id = COALESCE(:loc, location_id),
                         barcode = COALESCE(barcode, :bc),
                         updated_at = :now
@@ -184,22 +213,22 @@ final class InventoryRepository
             );
 
             $added = 0; $updated = 0; $skipped = 0; $ids = [];
-            $seen = []; // merge two staged rows that resolved to the same set
+            $seen = []; // merge two staged rows that resolved to the same item
             foreach ($rows as $r) {
-                if ($r['status'] !== 'found' || empty($r['set_num'])) {
+                if ($r['status'] !== 'found' || empty($r['identifier'])) {
                     $skipped++;
                     continue;
                 }
                 $qty = (int)$r['qty'];
-                $barcode = $r['kind'] === 'barcode' ? $r['item_key'] : null;
-                $find->execute([':n' => $r['set_num'], ':c' => $this->cid]);
+                $barcode = $r['input_type'] === 'barcode' ? $r['item_key'] : null;
+                $find->execute([':n' => $r['identifier'], ':c' => $this->cid]);
                 $existing = $find->fetchColumn();
                 if ($existing === false) {
                     if ($qty < 1) { $skipped++; continue; }
                     $ins->execute([
-                        ':c' => $this->cid, ':n' => $r['set_num'], ':name' => $r['name'] ?: $r['set_num'], ':y' => $r['year'],
-                        ':t' => $r['theme'], ':sub' => $r['subtheme'], ':p' => $r['num_parts'],
-                        ':img' => $r['image_url'], ':bc' => $barcode, ':q' => $qty,
+                        ':c' => $this->cid, ':kind' => $r['kind'], ':n' => $r['identifier'],
+                        ':title' => $r['title'] ?: $r['identifier'], ':cr' => $r['creator'], ':y' => $r['year'],
+                        ':img' => $r['image_url'], ':bc' => $barcode, ':d' => $r['details'] ?: '{}', ':q' => $qty,
                         ':loc' => $locationId, ':s' => $sessionId,
                     ]);
                     $id = (int)$this->db->lastInsertId();
@@ -223,19 +252,20 @@ final class InventoryRepository
             );
             $st->execute([':now' => $this->now(), ':loc' => $locationId, ':s' => $sessionId, ':c' => $this->cid]);
             $this->db->commit();
-            return ['added' => $added, 'updated' => $updated, 'skipped' => $skipped, 'set_ids' => array_values(array_unique($ids))];
+            return ['added' => $added, 'updated' => $updated, 'skipped' => $skipped, 'item_ids' => array_values(array_unique($ids))];
         } catch (Throwable $e) {
             $this->db->rollBack();
             throw $e;
         }
     }
 
-    // ------------------------------------------------------------ caches
+    // ------------------------------------------------------------ shared lookups
 
-    public function setCache(string $setNum)
+    /** A cached lookup row for (kind, key), or null if there is none or a miss has expired. */
+    public function lookupCache(string $kind, string $key)
     {
-        $st = $this->db->prepare('SELECT * FROM set_cache WHERE set_num = :n');
-        $st->execute([':n' => $setNum]);
+        $st = $this->db->prepare('SELECT * FROM lookup_cache WHERE kind = :k AND key = :key');
+        $st->execute([':k' => $kind, ':key' => $key]);
         $row = $st->fetch();
         if (!$row) {
             return null;
@@ -246,20 +276,19 @@ final class InventoryRepository
         return $row;
     }
 
-    public function putSetCache(string $setNum, array $d): void
+    /** @param array|null $data the found record in the Resolver's shape; null for a miss */
+    public function putLookupCache(string $kind, string $key, ?array $data, ?string $raw): void
     {
         $st = $this->db->prepare(
-            'INSERT INTO set_cache (set_num, found, name, year, theme, subtheme, num_parts, image_url, raw_json, cached_at)
-             VALUES (:n, :f, :name, :y, :t, :sub, :p, :img, :raw, :now)
-             ON CONFLICT(set_num) DO UPDATE SET found = excluded.found, name = excluded.name, year = excluded.year,
-                theme = excluded.theme, subtheme = excluded.subtheme, num_parts = excluded.num_parts,
-                image_url = excluded.image_url, raw_json = excluded.raw_json, cached_at = excluded.cached_at'
+            'INSERT INTO lookup_cache (kind, key, found, data_json, raw_json, cached_at)
+             VALUES (:k, :key, :f, :d, :raw, :now)
+             ON CONFLICT(kind, key) DO UPDATE SET found = excluded.found, data_json = excluded.data_json,
+                raw_json = excluded.raw_json, cached_at = excluded.cached_at'
         );
         $st->execute([
-            ':n' => $setNum, ':f' => !empty($d['found']) ? 1 : 0, ':name' => $d['name'] ?? null,
-            ':y' => $d['year'] ?? null, ':t' => $d['theme'] ?? null, ':sub' => $d['subtheme'] ?? null,
-            ':p' => $d['num_parts'] ?? null, ':img' => $d['image_url'] ?? null,
-            ':raw' => $d['raw_json'] ?? null, ':now' => $this->now(),
+            ':k' => $kind, ':key' => $key, ':f' => $data !== null ? 1 : 0,
+            ':d' => $data !== null ? json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : null,
+            ':raw' => $raw, ':now' => $this->now(),
         ]);
     }
 
@@ -288,36 +317,36 @@ final class InventoryRepository
             ':t' => json_encode(['titles' => $titles, 'models' => $models]), ':raw' => $raw, ':now' => $this->now()]);
     }
 
-    public function barcodeMap(string $gtin)
+    public function barcodeMap(string $gtin, string $kind)
     {
-        $st = $this->db->prepare('SELECT * FROM barcode_map WHERE gtin = :g');
-        $st->execute([':g' => $gtin]);
+        $st = $this->db->prepare('SELECT * FROM barcode_map WHERE gtin = :g AND kind = :k');
+        $st->execute([':g' => $gtin, ':k' => $kind]);
         return $st->fetch() ?: null;
     }
 
     /** A user-confirmed mapping is never overwritten by an automatic one. */
-    public function putBarcodeMap(string $gtin, string $setNum, string $source): void
+    public function putBarcodeMap(string $gtin, string $kind, string $identifier, string $source): void
     {
         $st = $this->db->prepare(
-            "INSERT INTO barcode_map (gtin, set_num, source, updated_at) VALUES (:g, :n, :src, :now)
-             ON CONFLICT(gtin) DO UPDATE SET set_num = excluded.set_num, source = excluded.source,
+            "INSERT INTO barcode_map (gtin, kind, identifier, source, updated_at) VALUES (:g, :k, :n, :src, :now)
+             ON CONFLICT(gtin, kind) DO UPDATE SET identifier = excluded.identifier, source = excluded.source,
                 updated_at = excluded.updated_at
              WHERE barcode_map.source <> 'user' OR excluded.source = 'user'"
         );
-        $st->execute([':g' => $gtin, ':n' => $setNum, ':src' => $source, ':now' => $this->now()]);
+        $st->execute([':g' => $gtin, ':k' => $kind, ':n' => $identifier, ':src' => $source, ':now' => $this->now()]);
     }
 
-    public function theme(int $id)
+    public function legoTheme(int $id)
     {
-        $st = $this->db->prepare('SELECT * FROM themes WHERE id = :id');
+        $st = $this->db->prepare('SELECT * FROM lego_themes WHERE id = :id');
         $st->execute([':id' => $id]);
         return $st->fetch() ?: null;
     }
 
-    public function putTheme(int $id, string $name, ?int $parentId): void
+    public function putLegoTheme(int $id, string $name, ?int $parentId): void
     {
         $st = $this->db->prepare(
-            'INSERT INTO themes (id, name, parent_id) VALUES (:id, :n, :p)
+            'INSERT INTO lego_themes (id, name, parent_id) VALUES (:id, :n, :p)
              ON CONFLICT(id) DO UPDATE SET name = excluded.name, parent_id = excluded.parent_id'
         );
         $st->execute([':id' => $id, ':n' => $name, ':p' => $parentId]);
@@ -329,42 +358,42 @@ final class InventoryRepository
         return $t === false || $t < time() - TC_MISS_TTL_DAYS * 86400;
     }
 
-    // ------------------------------------------------------------ inventory
+    // ------------------------------------------------------------ catalog
 
-    public function ownedSet(string $setNum)
+    public function ownedItem(string $identifier)
     {
         $st = $this->db->prepare(
-            'SELECT s.id, s.quantity, l.name AS location FROM sets s
-               LEFT JOIN locations l ON l.id = s.location_id WHERE s.set_num = :n AND s.collection_id = :c'
+            'SELECT s.id, s.quantity, l.name AS location FROM items s
+               LEFT JOIN locations l ON l.id = s.location_id WHERE s.identifier = :n AND s.collection_id = :c'
         );
-        $st->execute([':n' => $setNum, ':c' => $this->cid]);
+        $st->execute([':n' => $identifier, ':c' => $this->cid]);
         return $st->fetch() ?: null;
     }
 
-    /** Set details as stored in the inventory, in the Resolver's shape. */
-    public function inventoryDetails(string $setNum)
+    /** An item's details as stored in the catalog, in the Resolver's shape. */
+    public function catalogRecord(string $identifier)
     {
-        $st = $this->db->prepare('SELECT set_num, name, year, theme, subtheme, num_parts, image_url FROM sets WHERE set_num = :n AND collection_id = :c');
-        $st->execute([':n' => $setNum, ':c' => $this->cid]);
+        $st = $this->db->prepare('SELECT identifier, title, creator, year, image_url, details FROM items WHERE identifier = :n AND collection_id = :c');
+        $st->execute([':n' => $identifier, ':c' => $this->cid]);
         $r = $st->fetch();
         if (!$r) {
             return null;
         }
         $r['year'] = $r['year'] !== null ? (int)$r['year'] : null;
-        $r['num_parts'] = $r['num_parts'] !== null ? (int)$r['num_parts'] : null;
+        $r['details'] = self::details($r['details']);
         return $r;
     }
 
     private const SORTS = [
         'recent' => 's.added_at DESC, s.id DESC',
-        'name'   => 's.name COLLATE NOCASE ASC',
-        'number' => "CAST(s.set_num AS INTEGER) ASC, s.set_num ASC",
-        'year'   => 's.year IS NULL, s.year DESC, s.name COLLATE NOCASE',
-        'theme'  => "s.theme IS NULL, s.theme COLLATE NOCASE, s.year DESC, s.name COLLATE NOCASE",
-        'pieces' => 's.num_parts IS NULL, s.num_parts DESC',
+        'name'   => 's.title COLLATE NOCASE ASC',
+        'number' => "CAST(s.identifier AS INTEGER) ASC, s.identifier ASC",
+        'year'   => 's.year IS NULL, s.year DESC, s.title COLLATE NOCASE',
+        'theme'  => "json_extract(s.details, '$.theme') IS NULL, json_extract(s.details, '$.theme') COLLATE NOCASE, s.year DESC, s.title COLLATE NOCASE",
+        'pieces' => "json_extract(s.details, '$.num_parts') IS NULL, json_extract(s.details, '$.num_parts') DESC",
     ];
 
-    public function listSets(string $location, string $theme, string $q, string $sort, int $offset): array
+    public function listItems(string $location, string $theme, string $q, string $sort, int $offset): array
     {
         $where = ['s.collection_id = :cid'];
         $p = [':cid' => $this->cid];
@@ -375,23 +404,25 @@ final class InventoryRepository
             $p[':loc'] = (int)$location;
         }
         if ($theme !== '') {
-            $where[] = 's.theme = :theme';
+            $where[] = "json_extract(s.details, '$.theme') = :theme";
             $p[':theme'] = $theme;
         }
         if ($q !== '') {
             $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $q) . '%';
-            $where[] = "(s.name LIKE :q1 ESCAPE '!' OR s.theme LIKE :q2 ESCAPE '!' OR s.subtheme LIKE :q3 ESCAPE '!' OR s.set_num LIKE :q4 ESCAPE '!' OR s.notes LIKE :q5 ESCAPE '!')";
+            $where[] = "(s.title LIKE :q1 ESCAPE '!' OR s.creator LIKE :q2 ESCAPE '!' OR s.identifier LIKE :q3 ESCAPE '!'
+                         OR s.notes LIKE :q4 ESCAPE '!'
+                         OR EXISTS (SELECT 1 FROM json_each(s.details) j WHERE j.type = 'text' AND j.value LIKE :q5 ESCAPE '!'))";
             $p[':q1'] = $p[':q2'] = $p[':q3'] = $p[':q4'] = $p[':q5'] = $like;
         }
         $w = 'WHERE ' . implode(' AND ', $where);
         $order = self::SORTS[$sort] ?? self::SORTS['recent'];
 
-        $c = $this->db->prepare("SELECT COUNT(*) FROM sets s $w");
+        $c = $this->db->prepare("SELECT COUNT(*) FROM items s $w");
         $c->execute($p);
         $total = (int)$c->fetchColumn();
 
         $st = $this->db->prepare(
-            "SELECT s.*, l.name AS location FROM sets s LEFT JOIN locations l ON l.id = s.location_id
+            "SELECT s.*, l.name AS location FROM items s LEFT JOIN locations l ON l.id = s.location_id
              $w ORDER BY $order LIMIT :limit OFFSET :offset"
         );
         foreach ($p as $k => $v) {
@@ -401,14 +432,14 @@ final class InventoryRepository
         $st->bindValue(':offset', $offset, PDO::PARAM_INT);
         $st->execute();
         $rows = $st->fetchAll();
-        return ['sets' => $rows, 'total' => $total, 'offset' => $offset, 'has_more' => $offset + count($rows) < $total];
+        return ['items' => $rows, 'total' => $total, 'offset' => $offset, 'has_more' => $offset + count($rows) < $total];
     }
 
     public function locationsWithCounts(): array
     {
         $st = $this->db->prepare(
-            'SELECT l.id, l.name, l.note, COUNT(s.id) AS set_count
-               FROM locations l LEFT JOIN sets s ON s.location_id = l.id
+            'SELECT l.id, l.name, l.note, COUNT(s.id) AS item_count
+               FROM locations l LEFT JOIN items s ON s.location_id = l.id
               WHERE l.collection_id = :c
               GROUP BY l.id ORDER BY l.name COLLATE NOCASE'
         );
@@ -419,10 +450,10 @@ final class InventoryRepository
     public function totals(): array
     {
         $st = $this->db->prepare(
-            'SELECT COUNT(*) AS sets, COALESCE(SUM(quantity),0) AS copies,
-                    COALESCE(SUM(COALESCE(num_parts,0) * quantity),0) AS pieces,
+            "SELECT COUNT(*) AS items, COALESCE(SUM(quantity),0) AS copies,
+                    COALESCE(SUM(COALESCE(json_extract(details, '$.num_parts'),0) * quantity),0) AS pieces,
                     COALESCE(SUM(CASE WHEN location_id IS NULL THEN 1 ELSE 0 END),0) AS unassigned
-               FROM sets WHERE collection_id = :c'
+               FROM items WHERE collection_id = :c"
         );
         $st->execute([':c' => $this->cid]);
         $r = $st->fetch();
@@ -432,24 +463,25 @@ final class InventoryRepository
     public function themeList(): array
     {
         $st = $this->db->prepare(
-            "SELECT theme, COUNT(*) AS set_count FROM sets WHERE collection_id = :c AND theme IS NOT NULL AND theme <> ''
-              GROUP BY theme ORDER BY theme COLLATE NOCASE"
+            "SELECT json_extract(details, '$.theme') AS theme, COUNT(*) AS item_count FROM items
+              WHERE collection_id = :c AND COALESCE(json_extract(details, '$.theme'), '') <> ''
+              GROUP BY 1 ORDER BY 1 COLLATE NOCASE"
         );
         $st->execute([':c' => $this->cid]);
         return $st->fetchAll();
     }
 
-    public function getSet(int $id)
+    public function getItem(int $id)
     {
-        $st = $this->db->prepare('SELECT s.*, l.name AS location FROM sets s LEFT JOIN locations l ON l.id = s.location_id WHERE s.id = :id AND s.collection_id = :c');
+        $st = $this->db->prepare('SELECT s.*, l.name AS location FROM items s LEFT JOIN locations l ON l.id = s.location_id WHERE s.id = :id AND s.collection_id = :c');
         $st->execute([':id' => $id, ':c' => $this->cid]);
         return $st->fetch() ?: null;
     }
 
     /** @param array<string,mixed> $fields already validated; keys from a fixed list */
-    public function updateSet(int $id, array $fields): bool
+    public function updateItem(int $id, array $fields): bool
     {
-        $allowed = ['quantity', 'location_id', 'condition', 'notes', 'name'];
+        $allowed = ['quantity', 'location_id', 'condition', 'notes', 'title'];
         $sets = [];
         $p = [':id' => $id, ':now' => $this->now(), ':c' => $this->cid];
         foreach ($allowed as $f) {
@@ -461,14 +493,14 @@ final class InventoryRepository
         if (!$sets) {
             return true;
         }
-        $st = $this->db->prepare('UPDATE sets SET ' . implode(', ', $sets) . ', updated_at = :now WHERE id = :id AND collection_id = :c');
+        $st = $this->db->prepare('UPDATE items SET ' . implode(', ', $sets) . ', updated_at = :now WHERE id = :id AND collection_id = :c');
         $st->execute($p);
         return $st->rowCount() > 0;
     }
 
-    public function deleteSet(int $id): bool
+    public function deleteItem(int $id): bool
     {
-        $st = $this->db->prepare('DELETE FROM sets WHERE id = :id AND collection_id = :c');
+        $st = $this->db->prepare('DELETE FROM items WHERE id = :id AND collection_id = :c');
         $st->execute([':id' => $id, ':c' => $this->cid]);
         return $st->rowCount() > 0;
     }
@@ -501,12 +533,12 @@ final class InventoryRepository
         return $st->rowCount() > 0 || $this->locationExists($id);
     }
 
-    /** Sets in the location become unassigned; they are never deleted. */
+    /** Items in the location become unassigned; they are never deleted. */
     public function deleteLocation(int $id): int
     {
         $this->db->beginTransaction();
         try {
-            $st = $this->db->prepare('UPDATE sets SET location_id = NULL WHERE location_id = :id AND collection_id = :c');
+            $st = $this->db->prepare('UPDATE items SET location_id = NULL WHERE location_id = :id AND collection_id = :c');
             $st->execute([':id' => $id, ':c' => $this->cid]);
             $moved = $st->rowCount();
             $this->db->prepare('DELETE FROM locations WHERE id = :id AND collection_id = :c')->execute([':id' => $id, ':c' => $this->cid]);
@@ -518,14 +550,17 @@ final class InventoryRepository
         }
     }
 
+    /** LEGO columns, in the same order as before items existed, so exports look the same. */
     public function exportRows(): array
     {
         $st = $this->db->prepare(
-            'SELECT s.set_num, s.name, s.year, s.theme, s.subtheme, s.num_parts, s.quantity,
+            "SELECT s.identifier AS set_num, s.title AS name, s.year,
+                    json_extract(s.details, '$.theme') AS theme, json_extract(s.details, '$.subtheme') AS subtheme,
+                    json_extract(s.details, '$.num_parts') AS num_parts, s.quantity,
                     l.name AS location, s.condition, s.notes, s.barcode, s.added_at
-               FROM sets s LEFT JOIN locations l ON l.id = s.location_id
+               FROM items s LEFT JOIN locations l ON l.id = s.location_id
               WHERE s.collection_id = :c
-              ORDER BY CAST(s.set_num AS INTEGER), s.set_num'
+              ORDER BY CAST(s.identifier AS INTEGER), s.identifier"
         );
         $st->execute([':c' => $this->cid]);
         return $st->fetchAll();

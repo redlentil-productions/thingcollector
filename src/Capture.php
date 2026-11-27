@@ -8,9 +8,9 @@
 final class Capture
 {
     /**
-     * @return array{kind:string,key:string}|null
-     *   kind 'barcode' -> key is a GTIN-13
-     *   kind 'set'     -> key is a set number with variant, e.g. "75347-1"
+     * @return array{type:string,key:string}|null
+     *   type 'barcode'    -> key is a GTIN-13
+     *   type 'identifier' -> key is a set number with variant, e.g. "75347-1"
      */
     public static function classify(string $raw)
     {
@@ -28,7 +28,7 @@ final class Capture
 
         // Set number with variant, e.g. 75347-1 or 6876-1
         if (preg_match('/^(\d{2,7})-(\d{1,2})$/', $compact, $m)) {
-            return ['kind' => 'set', 'key' => ltrim($m[1], '0') . '-' . (int)$m[2]];
+            return ['type' => 'identifier', 'key' => ltrim($m[1], '0') . '-' . (int)$m[2]];
         }
 
         if (!ctype_digit($compact)) {
@@ -38,14 +38,14 @@ final class Capture
 
         if (in_array($len, [8, 12, 13, 14], true)) {
             $gtin = self::toGtin13($compact);
-            return $gtin === null ? null : ['kind' => 'barcode', 'key' => $gtin];
+            return $gtin === null ? null : ['type' => 'barcode', 'key' => $gtin];
         }
         if ($len >= 2 && $len <= 7) {
             $n = ltrim($compact, '0');
             if ($n === '') {
                 return null;
             }
-            return ['kind' => 'set', 'key' => $n . '-1'];
+            return ['type' => 'identifier', 'key' => $n . '-1'];
         }
         return null;
     }
@@ -93,7 +93,7 @@ final class Capture
         }
         $haystack = ($parts['path'] ?? '') . ' ' . ($parts['query'] ?? '');
         if (preg_match('/(?<!\d)(\d{4,7})(?:-(\d{1,2}))?(?!\d)/', $haystack, $m)) {
-            return ['kind' => 'set', 'key' => $m[1] . '-' . (isset($m[2]) && $m[2] !== '' ? (int)$m[2] : 1)];
+            return ['type' => 'identifier', 'key' => $m[1] . '-' . (isset($m[2]) && $m[2] !== '' ? (int)$m[2] : 1)];
         }
         return null;
     }

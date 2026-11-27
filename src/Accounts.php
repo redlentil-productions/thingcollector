@@ -117,15 +117,15 @@ final class Accounts
     public function memberships(int $userId): array
     {
         $st = $this->db->prepare(
-            "SELECT c.id, c.name, m.role,
-                    (SELECT COUNT(*) FROM sets s WHERE s.collection_id = c.id) AS set_count
+            "SELECT c.id, c.name, c.kind, m.role,
+                    (SELECT COUNT(*) FROM items s WHERE s.collection_id = c.id) AS item_count
                FROM collection_members m JOIN collections c ON c.id = m.collection_id
               WHERE m.user_id = :u
               ORDER BY (m.role = 'owner') DESC, c.name COLLATE NOCASE"
         );
         $st->execute([':u' => $userId]);
         return array_map(function ($r) {
-            return ['id' => (int)$r['id'], 'name' => $r['name'], 'role' => $r['role'], 'set_count' => (int)$r['set_count']];
+            return ['id' => (int)$r['id'], 'name' => $r['name'], 'kind' => $r['kind'], 'role' => $r['role'], 'item_count' => (int)$r['item_count']];
         }, $st->fetchAll());
     }
 

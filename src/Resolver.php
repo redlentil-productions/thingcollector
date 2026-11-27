@@ -1,12 +1,19 @@
 <?php
 
 /**
- * Turns a normalised key into set details, using the caches first and the
+ * Turns a normalised key into a catalog record, using the caches first and the
  * outside APIs only on a miss. Throws UpstreamException for failures that
  * must be retried rather than cached.
+ *
+ * LEGO only for now (Rebrickable + UPCitemdb). Records come back in the shape
+ * every kind will share:
+ *   identifier, title, creator, year, image_url,
+ *   details (LEGO: theme, subtheme, num_parts)
  */
 final class Resolver
 {
+    const KIND = 'lego';
+
     /** @var InventoryRepository */
     private $repo;
     /** @var RebrickableClient */
@@ -22,16 +29,17 @@ final class Resolver
     }
 
     /**
-     * @return array status ('found'|'not_found') + set fields + match_source, upc_title, message
+     * @param string $inputType 'identifier' (a set number) or 'barcode' (a GTIN-13)
+     * @return array status ('found'|'not_found') + record fields + match_source, upc_title, message
      */
-    public function resolve(string $kind, string $key): array
+    public function resolve(string $inputType, string $key): array
     {
-        if ($kind === 'set') {
-            $set = $this->setDetails($key);
-            if ($set === null) {
+        if ($inputType === 'identifier') {
+            $rec = $this->record($key);
+            if ($rec === null) {
                 return ['status' => 'not_found', 'message' => 'Set ' . Capture::displayNumber($key) . ' isn\'t in Rebrickable. Check the number, or add it by name.'];
             }
-            return $set + ['status' => 'found', 'match_source' => 'set_number'];
+            return $rec + ['status' => 'found', 'match_source' => 'identifier'];
         }
         return $this->resolveBarcode($key);
     }
@@ -39,12 +47,12 @@ final class Resolver
     private function resolveBarcode(string $gtin): array
     {
         // 1. Something we learned before (user-confirmed or earlier automatic match).
-        $map = $this->repo->barcodeMap($gtin);
+        $map = $this->repo->barcodeMap($gtin, self::KIND);
         if ($map) {
-            // A set you named by hand isn't in Rebrickable, so read it back from the inventory.
-            $set = $this->setDetails($map['set_num']) ?? $this->repo->inventoryDetails($map['set_num']);
-            if ($set !== null) {
-                return $set + ['status' => 'found', 'match_source' => 'barcode_map'];
+            // A set you named by hand isn't in Rebrickable, so read it back from the catalog.
+            $rec = $this->record($map['identifier']) ?? $this->repo->catalogRecord($map['identifier']);
+            if ($rec !== null) {
+                return $rec + ['status' => 'found', 'match_source' => 'barcode_map'];
             }
         }
 
@@ -68,10 +76,10 @@ final class Resolver
         }
         $title = $titles[0] ?? null;
         foreach (UpcClient::candidates($titles, $models) as $n) {
-            $set = $this->setDetails($n . '-1');
-            if ($set !== null) {
-                $this->repo->putBarcodeMap($gtin, $set['set_num'], 'upcitemdb');
-                return $set + ['status' => 'found', 'match_source' => 'upcitemdb', 'upc_title' => $title];
+            $rec = $this->record($n . '-1');
+            if ($rec !== null) {
+                $this->repo->putBarcodeMap($gtin, self::KIND, $rec['identifier'], 'upcitemdb');
+                return $rec + ['status' => 'found', 'match_source' => 'upcitemdb', 'upc_title' => $title];
             }
         }
         return [
@@ -81,42 +89,55 @@ final class Resolver
         ];
     }
 
-    /** Cached set details, or null for a confirmed miss. */
-    public function setDetails(string $setNum)
+    /** The record for a set number (cached, or from Rebrickable), or null for a confirmed miss. */
+    public function record(string $setNum)
     {
-        $c = $this->repo->setCache($setNum);
+        $c = $this->repo->lookupCache(self::KIND, $setNum);
         if ($c) {
             if ((int)$c['found'] !== 1) {
                 return null;
             }
-            return $this->shape($c);
+            $d = json_decode((string)$c['data_json'], true);
+            if (is_array($d)) {
+                return self::shape($d);
+            }
         }
         $r = $this->sets->lookupSet($setNum);
         if (!$r['found']) {
-            $this->repo->putSetCache($setNum, ['found' => false, 'raw_json' => $r['raw_json']]);
+            $this->repo->putLookupCache(self::KIND, $setNum, null, $r['raw_json']);
             return null;
         }
         list($theme, $sub, $themeOk) = $this->themeNames($r['theme_id']);
-        $row = $r + ['theme' => $theme, 'subtheme' => $sub];
+        $rec = self::shape([
+            'identifier' => $r['set_num'],
+            'title' => $r['name'],
+            'year' => $r['year'],
+            'image_url' => $r['image_url'] ?? null,
+            'details' => ['theme' => $theme, 'subtheme' => $sub, 'num_parts' => $r['num_parts']],
+        ]);
         if ($themeOk) { // otherwise fetch again next time, so the theme fills in
-            $this->repo->putSetCache($setNum, $row);
+            $this->repo->putLookupCache(self::KIND, $setNum, $rec, $r['raw_json']);
             if ($r['set_num'] !== $setNum) {
-                $this->repo->putSetCache($r['set_num'], $row);
+                $this->repo->putLookupCache(self::KIND, $r['set_num'], $rec, $r['raw_json']);
             }
         }
-        return $this->shape($row);
+        return $rec;
     }
 
-    private function shape(array $r): array
+    private static function shape(array $r): array
     {
+        $d = is_array($r['details'] ?? null) ? $r['details'] : [];
         return [
-            'set_num' => (string)$r['set_num'],
-            'name' => $r['name'],
-            'year' => $r['year'] !== null ? (int)$r['year'] : null,
-            'theme' => $r['theme'] ?? null,
-            'subtheme' => $r['subtheme'] ?? null,
-            'num_parts' => $r['num_parts'] !== null ? (int)$r['num_parts'] : null,
+            'identifier' => (string)$r['identifier'],
+            'title' => $r['title'] ?? null,
+            'creator' => $r['creator'] ?? null,
+            'year' => isset($r['year']) ? (int)$r['year'] : null,
             'image_url' => $r['image_url'] ?? null,
+            'details' => [
+                'theme' => $d['theme'] ?? null,
+                'subtheme' => $d['subtheme'] ?? null,
+                'num_parts' => isset($d['num_parts']) ? (int)$d['num_parts'] : null,
+            ],
         ];
     }
 
@@ -134,10 +155,10 @@ final class Resolver
             $chain = [];
             $id = (int)$themeId;
             for ($i = 0; $id && $i < 5; $i++) {
-                $t = $this->repo->theme($id);
+                $t = $this->repo->legoTheme($id);
                 if (!$t) {
                     $f = $this->sets->theme($id);
-                    $this->repo->putTheme($f['id'], $f['name'], $f['parent_id']);
+                    $this->repo->putLegoTheme($f['id'], $f['name'], $f['parent_id']);
                     $t = ['name' => $f['name'], 'parent_id' => $f['parent_id']];
                 }
                 $chain[] = $t['name'];

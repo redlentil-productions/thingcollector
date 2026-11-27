@@ -3,7 +3,7 @@ Options -Indexes
 DirectoryIndex index.php
 
 # Block config, database and schema files anywhere
-<FilesMatch "^(config\.php|.*\.(db|sqlite|sqlite3|sql|db-wal|db-shm|log))$">
+<FilesMatch "^(config\.php|thingcollector\.config\.php|.*\.(db|sqlite|sqlite3|sql|db-wal|db-shm|log))$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>

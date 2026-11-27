@@ -20,7 +20,13 @@ no build step. Works on phone, tablet or laptop. A hosted version will run at
 
 ## Set up
 
-1. Copy `config.sample.php` to `config.php`. Never commit `config.php`.
+1. Copy `config.sample.php` to either:
+   - `config.php` in the app folder (simplest, fine for local testing), or
+   - `thingcollector.config.php` in the folder **above** the app. Use this on a server: when
+     the app is at `public_html`, the settings and the database (in a `data/` folder beside
+     it) sit outside the web root, and redeploying the app folder never touches them.
+
+   Never commit either file.
 2. Fill in, at minimum:
    - `BRICKSCAN_GOOGLE_CLIENT_ID`: a Google OAuth **Web application** client ID. In Google
      Cloud Console, add your site's exact origin (for local testing `http://localhost:8000`
@@ -29,7 +35,7 @@ no build step. Works on phone, tablet or laptop. A hosted version will run at
    - `BRICKSCAN_ALLOWED_EMAILS`: the Google addresses that may sign in (your own first).
    - `BRICKSCAN_REBRICKABLE_KEY`: a free key from rebrickable.com → Settings → API, used for
      LEGO set lookups.
-3. Make sure `data/` is writable by PHP. The database creates and upgrades itself on the
+3. Make sure the database folder (`BRICKSCAN_DB_PATH`) is writable by PHP. The database creates and upgrades itself on the
    first request.
 4. Upload the folder anywhere on your host (every URL is relative), or run it locally:
 

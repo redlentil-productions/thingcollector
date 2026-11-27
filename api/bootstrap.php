@@ -5,7 +5,31 @@ ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 error_reporting(E_ALL);
 
-require_once __DIR__ . '/../config.php';
+/**
+ * Settings come from the first of these that exists:
+ *   1. config.php in the app folder (simplest for self-hosting and local testing)
+ *   2. thingcollector.config.php in the folder above the app (outside the web root
+ *      when the app sits at public_html, and untouched when the app folder is redeployed)
+ */
+(function () {
+    $app = dirname(__DIR__);
+    foreach ([$app . '/config.php', dirname($app) . '/thingcollector.config.php'] as $file) {
+        if (is_file($file)) {
+            require_once $file;
+            return;
+        }
+    }
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "Thing Collector isn't configured yet. Copy config.sample.php to config.php "
+        . "(or to thingcollector.config.php in the folder above the app) and fill it in.\n";
+    exit;
+})();
+
+// App-internal path: never depends on where the settings file lives.
+if (!defined('BRICKSCAN_SCHEMA_PATH')) {
+    define('BRICKSCAN_SCHEMA_PATH', dirname(__DIR__) . '/data/schema.sql');
+}
 require_once __DIR__ . '/../src/Database.php';
 require_once __DIR__ . '/../src/Capture.php';
 require_once __DIR__ . '/../src/HttpClient.php';

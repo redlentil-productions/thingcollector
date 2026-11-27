@@ -1,8 +1,12 @@
 <?php
 /**
  * Thing Collector configuration.
- * Copy this file to config.php and fill it in. config.php is never committed
- * (see .gitignore) and is blocked from the web by the root .htaccess.
+ * Copy this file and fill it in, as either:
+ *   - config.php in the app folder (simplest), or
+ *   - thingcollector.config.php in the folder ABOVE the app (recommended on a server:
+ *     outside the web root when the app is at public_html, and a redeploy of the
+ *     app folder never touches it).
+ * Neither file is ever committed (see .gitignore); the root .htaccess blocks both.
  */
 
 // ---- Required: Rebrickable API key (free) --------------------------------
@@ -37,9 +41,10 @@ define('BRICKSCAN_GOOGLE_CERTS_URL', 'https://www.googleapis.com/oauth2/v1/certs
 define('BRICKSCAN_UPCITEMDB_KEY', '');
 
 // ---- Paths ---------------------------------------------------------------
-// Stronger: move data/ above the web root and point this at it.
+// __DIR__ is the folder this settings file is in. As config.php that's the app's own
+// data/ folder; as thingcollector.config.php above the app, the database lives in a
+// data/ folder next to it, outside the web root. The folder must be writable by PHP.
 define('BRICKSCAN_DB_PATH', __DIR__ . '/data/bricks.db');
-define('BRICKSCAN_SCHEMA_PATH', __DIR__ . '/data/schema.sql');
 
 // ---- Outside APIs --------------------------------------------------------
 define('BRICKSCAN_REBRICKABLE_BASE', 'https://rebrickable.com/api/v3/lego');

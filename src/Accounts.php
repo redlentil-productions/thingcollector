@@ -110,6 +110,32 @@ final class Accounts
             "INSERT INTO collection_members (collection_id, email, user_id, role) VALUES (:c, :e, :u, 'owner')
              ON CONFLICT(collection_id, email) DO UPDATE SET user_id = excluded.user_id, role = 'owner'"
         )->execute([':c' => $cid, ':e' => $user['email'], ':u' => (int)$user['id']]);
+        $this->adoptLocations($cid, (int)$user['id']);
+    }
+
+    /**
+     * A collection that had no owner (the pre-accounts inventory) has its own locations.
+     * Once it is claimed they join its new owner's list; a name they already have is
+     * merged into theirs.
+     */
+    private function adoptLocations(int $cid, int $userId): void
+    {
+        $st = $this->db->prepare('SELECT id, name FROM locations WHERE collection_id = :c');
+        $st->execute([':c' => $cid]);
+        foreach ($st->fetchAll() as $l) {
+            $same = $this->db->prepare('SELECT id FROM locations WHERE owner_user_id = :u AND name = :n COLLATE NOCASE');
+            $same->execute([':u' => $userId, ':n' => $l['name']]);
+            $keep = $same->fetchColumn();
+            if ($keep === false) {
+                $this->db->prepare('UPDATE locations SET owner_user_id = :u, collection_id = NULL WHERE id = :id')
+                    ->execute([':u' => $userId, ':id' => $l['id']]);
+                continue;
+            }
+            foreach (['items', 'capture_sessions'] as $t) {
+                $this->db->prepare("UPDATE $t SET location_id = :k WHERE location_id = :id")->execute([':k' => $keep, ':id' => $l['id']]);
+            }
+            $this->db->prepare('DELETE FROM locations WHERE id = :id')->execute([':id' => $l['id']]);
+        }
     }
 
     // ------------------------------------------------------------ collections

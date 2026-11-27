@@ -320,6 +320,8 @@ $me = tc_me($auth, new Accounts(Database::connection()));
   <!-- ============================== LOCATIONS ============================== -->
   <main x-show="tab==='locations'" class="panel locations">
     <p class="hint" x-text="kd.words.location_hint"></p>
+    <p class="hint" x-show="me.role==='owner'">Locations are shared by all your collections, so a shelf you add here can hold books and sets alike.</p>
+    <p class="hint" x-show="me.role!=='owner'">These are the owner’s locations, shared by their collections. You can add new ones; only the owner can rename or delete them.</p>
     <form class="row" @submit.prevent="createLocation()">
       <input type="text" x-model="newLoc.name" maxlength="60" placeholder="New location name">
       <input type="text" x-model="newLoc.note" maxlength="120" placeholder="Note (optional)">
@@ -331,10 +333,10 @@ $me = tc_me($auth, new Accounts(Database::connection()));
           <template x-if="editLoc.id !== l.id">
             <div class="row">
               <div class="grow"><b x-text="l.name"></b> <span class="hint" x-text="l.note || ''"></span></div>
-              <span class="hint" x-text="countText(l.item_count)"></span>
+              <span class="hint" x-text="countText(l.item_count) + (l.total_count !== l.item_count ? ' · ' + l.total_count.toLocaleString() + ' in all collections' : '')"></span>
               <button class="btn small" @click="viewLocation(l)">View</button>
-              <button class="btn small" @click="editLoc = { id: l.id, name: l.name, note: l.note || '' }">Rename</button>
-              <button class="btn small danger" @click="deleteLocation(l)">Delete</button>
+              <button class="btn small" x-show="me.role==='owner'" @click="editLoc = { id: l.id, name: l.name, note: l.note || '' }">Rename</button>
+              <button class="btn small danger" x-show="me.role==='owner'" @click="deleteLocation(l)">Delete</button>
             </div>
           </template>
           <template x-if="editLoc.id === l.id">

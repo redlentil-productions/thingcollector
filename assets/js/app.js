@@ -605,7 +605,8 @@
         } catch (e) { this.toast(e.message, 'error'); }
       },
       async deleteLocation(l) {
-        if (!confirm('Delete “' + l.name + '”? Its ' + l.item_count + ' ' + (l.item_count === 1 ? this.kd.words.one : this.kd.words.many) + ' stay in the inventory with no location.')) return;
+        var where = l.total_count === l.item_count ? '' : ' (' + l.total_count + ' across all your collections)';
+        if (!confirm('Delete “' + l.name + '”? It is gone from every collection. The ' + this.countText(l.item_count) + ' here' + where + ' stay in the inventory with no location.')) return;
         try {
           await apiPost('api/library.php?action=delete_location', { location_id: l.id });
           if (String(l.id) === this.commitLocation) this.commitLocation = '';

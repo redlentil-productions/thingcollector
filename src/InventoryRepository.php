@@ -2,7 +2,8 @@
 
 /**
  * Every catalog SQL statement. One instance works on one collection: every
- * query on items, locations and batches is limited to $this->cid, so one
+ * query on items and batches is limited to $this->cid, and locations to the
+ * collection owner's (shared by all their collections), so one
  * person's request can never read or change another collection.
  *
  * Two kinds of row are called items here:
@@ -17,6 +18,8 @@ final class InventoryRepository
     private $cid;
     /** @var string|null */
     private $kind = null;
+    /** @var int|null|false false = not looked up yet */
+    private $owner = false;
 
     public function __construct(PDO $db, int $collectionId)
     {
@@ -38,6 +41,32 @@ final class InventoryRepository
             $this->kind = (string)($st->fetchColumn() ?: 'lego');
         }
         return $this->kind;
+    }
+
+    /** The user who owns this collection, or null for the pre-accounts inventory nobody has claimed yet. */
+    public function ownerId(): ?int
+    {
+        if ($this->owner === false) {
+            $st = $this->db->prepare(
+                "SELECT MIN(user_id) FROM collection_members WHERE collection_id = :c AND role = 'owner' AND user_id IS NOT NULL"
+            );
+            $st->execute([':c' => $this->cid]);
+            $v = $st->fetchColumn();
+            $this->owner = $v === null || $v === false ? null : (int)$v;
+        }
+        return $this->owner;
+    }
+
+    /**
+     * Which locations this collection uses: its owner's, shared by all their collections.
+     * @return array{0:string,1:array} SQL condition on alias l, and its parameters
+     */
+    private function locationScope(): array
+    {
+        $owner = $this->ownerId();
+        return $owner !== null
+            ? ['l.owner_user_id = :lscope', [':lscope' => $owner]]
+            : ['l.collection_id = :lscope', [':lscope' => $this->cid]];
     }
 
     /** details JSON text -> array (never null). */
@@ -470,16 +499,23 @@ final class InventoryRepository
         return ['items' => $rows, 'total' => $total, 'offset' => $offset, 'has_more' => $offset + count($rows) < $total];
     }
 
+    /** The owner's locations, with how many cards each holds here (item_count) and in all their collections (total_count). */
     public function locationsWithCounts(): array
     {
+        [$where, $p] = $this->locationScope();
         $st = $this->db->prepare(
-            'SELECT l.id, l.name, l.note, COUNT(s.id) AS item_count
-               FROM locations l LEFT JOIN items s ON s.location_id = l.id
-              WHERE l.collection_id = :c
-              GROUP BY l.id ORDER BY l.name COLLATE NOCASE'
+            "SELECT l.id, l.name, l.note,
+                    (SELECT COUNT(*) FROM items s WHERE s.location_id = l.id AND s.collection_id = :c) AS item_count,
+                    (SELECT COUNT(*) FROM items s WHERE s.location_id = l.id) AS total_count
+               FROM locations l
+              WHERE $where
+              ORDER BY l.name COLLATE NOCASE"
         );
-        $st->execute([':c' => $this->cid]);
-        return $st->fetchAll();
+        $st->execute([':c' => $this->cid] + $p);
+        return array_map(function ($r) {
+            return ['id' => (int)$r['id'], 'name' => $r['name'], 'note' => $r['note'],
+                    'item_count' => (int)$r['item_count'], 'total_count' => (int)$r['total_count']];
+        }, $st->fetchAll());
     }
 
     /** items, copies, unassigned, plus a sum (times quantity) for each field the kind totals, e.g. pieces. */
@@ -553,41 +589,51 @@ final class InventoryRepository
 
     public function locationExists(int $id): bool
     {
-        $st = $this->db->prepare('SELECT 1 FROM locations WHERE id = :id AND collection_id = :c');
-        $st->execute([':id' => $id, ':c' => $this->cid]);
+        [$where, $p] = $this->locationScope();
+        $st = $this->db->prepare("SELECT 1 FROM locations l WHERE l.id = :id AND $where");
+        $st->execute([':id' => $id] + $p);
         return (bool)$st->fetchColumn();
     }
 
     public function locationNameTaken(string $name, int $exceptId = 0): bool
     {
-        $st = $this->db->prepare('SELECT 1 FROM locations WHERE collection_id = :c AND name = :n COLLATE NOCASE AND id <> :x');
-        $st->execute([':c' => $this->cid, ':n' => $name, ':x' => $exceptId]);
+        [$where, $p] = $this->locationScope();
+        $st = $this->db->prepare("SELECT 1 FROM locations l WHERE $where AND l.name = :n COLLATE NOCASE AND l.id <> :x");
+        $st->execute([':n' => $name, ':x' => $exceptId] + $p);
         return (bool)$st->fetchColumn();
     }
 
     public function createLocation(string $name, ?string $note): int
     {
-        $st = $this->db->prepare('INSERT INTO locations (collection_id, name, note) VALUES (:c, :n, :note)');
-        $st->execute([':c' => $this->cid, ':n' => $name, ':note' => $note]);
+        $owner = $this->ownerId();
+        $st = $this->db->prepare('INSERT INTO locations (owner_user_id, collection_id, name, note) VALUES (:o, :c, :n, :note)');
+        $st->execute([':o' => $owner, ':c' => $owner === null ? $this->cid : null, ':n' => $name, ':note' => $note]);
         return (int)$this->db->lastInsertId();
     }
 
     public function updateLocation(int $id, string $name, ?string $note): bool
     {
-        $st = $this->db->prepare('UPDATE locations SET name = :n, note = :note WHERE id = :id AND collection_id = :c');
-        $st->execute([':n' => $name, ':note' => $note, ':id' => $id, ':c' => $this->cid]);
+        if (!$this->locationExists($id)) {
+            return false;
+        }
+        $st = $this->db->prepare('UPDATE locations SET name = :n, note = :note WHERE id = :id');
+        $st->execute([':n' => $name, ':note' => $note, ':id' => $id]);
         return $st->rowCount() > 0 || $this->locationExists($id);
     }
 
-    /** Items in the location become unassigned; they are never deleted. */
+    /** Cards in the location, in every collection that uses it, become unassigned; they are never deleted. */
     public function deleteLocation(int $id): int
     {
+        if (!$this->locationExists($id)) {
+            return 0;
+        }
         $this->db->beginTransaction();
         try {
-            $st = $this->db->prepare('UPDATE items SET location_id = NULL WHERE location_id = :id AND collection_id = :c');
-            $st->execute([':id' => $id, ':c' => $this->cid]);
+            $st = $this->db->prepare('UPDATE items SET location_id = NULL WHERE location_id = :id');
+            $st->execute([':id' => $id]);
             $moved = $st->rowCount();
-            $this->db->prepare('DELETE FROM locations WHERE id = :id AND collection_id = :c')->execute([':id' => $id, ':c' => $this->cid]);
+            $this->db->prepare('UPDATE capture_sessions SET location_id = NULL WHERE location_id = :id')->execute([':id' => $id]);
+            $this->db->prepare('DELETE FROM locations WHERE id = :id')->execute([':id' => $id]);
             $this->db->commit();
             return $moved;
         } catch (Throwable $e) {
@@ -595,6 +641,7 @@ final class InventoryRepository
             throw $e;
         }
     }
+
     /**
      * The whole collection as spreadsheet rows. Columns follow the kind: its identifier
      * (if it has one), name, maker (if it has one), year, its fields, then the shared

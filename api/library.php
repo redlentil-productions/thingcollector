@@ -22,6 +22,14 @@ try {
         return [$name, $note !== '' ? $note : null];
     };
 
+    // Locations are shared by all of the owner's collections, so people a collection is
+    // shared with can add and use them, but only the owner renames or deletes them.
+    $ownerOnly = function () use ($ctx) {
+        if ($ctx['role'] !== 'owner') {
+            tc_fail('Only the collection\'s owner can rename or delete locations.', 403);
+        }
+    };
+
     switch ($action) {
         case 'items':
             $loc = (string)($_GET['location'] ?? 'all');
@@ -123,6 +131,7 @@ try {
 
         case 'update_location':
             tc_require_method('POST');
+            $ownerOnly();
             $in = tc_body();
             $id = tc_id($in['location_id'] ?? null);
             if ($id === null || !$repo->locationExists($id)) {
@@ -134,6 +143,7 @@ try {
 
         case 'delete_location':
             tc_require_method('POST');
+            $ownerOnly();
             $in = tc_body();
             $id = tc_id($in['location_id'] ?? null);
             if ($id === null || !$repo->locationExists($id)) {

@@ -132,7 +132,7 @@ try {
             header('Cache-Control: no-store');
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF"); // so Excel reads UTF-8 names correctly
-            fputcsv($out, ['Set number', 'Name', 'Year', 'Theme', 'Subtheme', 'Pieces', 'Quantity', 'Location', 'Condition', 'Notes', 'Barcode', 'Added']);
+            fputcsv($out, ['Set number', 'Name', 'Year', 'Theme', 'Subtheme', 'Pieces', 'Quantity', 'Location', 'Condition', 'Notes', 'Barcode', 'Added'], ',', '"', '\\');
             foreach ($rows as $r) {
                 $vals = array_values($r);
                 // Keep spreadsheet apps from treating a leading = + - @ as a formula.
@@ -142,7 +142,7 @@ try {
                     }
                 }
                 unset($v);
-                fputcsv($out, $vals);
+                fputcsv($out, $vals, ',', '"', '\\');
             }
             fclose($out);
             exit;

@@ -393,7 +393,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
             <label>Location
               <select x-model="detail.edit.location_id">
                 <option value="">(none)</option>
-                <template x-for="l in locations" :key="l.id"><option :value="String(l.id)" x-text="l.name"></option></template>
+                <template x-for="l in locations" :key="l.id"><option :value="String(l.id)" x-text="l.name" :selected="String(l.id) === detail.edit.location_id"></option></template>
               </select>
             </label>
             <label>Condition

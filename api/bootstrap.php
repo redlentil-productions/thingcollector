@@ -47,6 +47,10 @@ foreach (get_defined_constants(true)['user'] ?? [] as $name => $value) {
 if (!defined('TC_SCHEMA_PATH')) {
     define('TC_SCHEMA_PATH', dirname(__DIR__) . '/data/schema.sql');
 }
+// Settings added after the first release, so older settings files may not have them.
+if (!defined('TC_COOKIE_DOMAIN')) {
+    define('TC_COOKIE_DOMAIN', '');
+}
 require_once __DIR__ . '/../src/Database.php';
 require_once __DIR__ . '/../src/Capture.php';
 require_once __DIR__ . '/../src/HttpClient.php';
@@ -134,6 +138,11 @@ function tc_strlen(string $s): int
 function tc_load_auth()
 {
     $token = isset($_COOKIE[Accounts::COOKIE]) ? (string)$_COOKIE[Accounts::COOKIE] : '';
+    $legacy = false;
+    if ($token === '' && isset($_COOKIE[Accounts::LEGACY_COOKIE])) {
+        $token = (string)$_COOKIE[Accounts::LEGACY_COOKIE];
+        $legacy = true;
+    }
     if ($token === '') {
         return null;
     }
@@ -141,6 +150,11 @@ function tc_load_auth()
     $s = $acc->findSession($token);
     if (!$s) {
         return null;
+    }
+    if ($legacy && !headers_sent()) {
+        // Signed in before the cookie was renamed: move the same session to the new name.
+        Accounts::setCookie($token, (int)strtotime($s['expires_at']));
+        Accounts::setCookie('', 1, Accounts::LEGACY_COOKIE, true);
     }
     $uid = (int)$s['user_id'];
     $cid = $s['collection_id'] !== null ? (int)$s['collection_id'] : null;

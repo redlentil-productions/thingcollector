@@ -31,6 +31,11 @@ define('TC_ALLOWED_EMAILS', [
 // unless you mean to open the app to the public.
 define('TC_ALLOW_ANY_GOOGLE_ACCOUNT', false);
 
+// Share one sign-in across subdomains (books.example.com, lego.example.com, ...) by
+// setting the parent domain here, e.g. 'example.com'. Leave '' for a single address:
+// the cookie then belongs to whichever host set it, which is the safe default.
+define('TC_COOKIE_DOMAIN', '');
+
 // How long a browser stays signed in without being used.
 define('TC_SESSION_DAYS', 30);
 define('TC_GOOGLE_CERTS_URL', 'https://www.googleapis.com/oauth2/v1/certs');

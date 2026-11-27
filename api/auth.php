@@ -62,7 +62,7 @@ try {
             tc_require_method('POST');
             $ctx = tc_require_auth(false);
             $acc->deleteSession($ctx['token_hash']);
-            Accounts::setCookie('', 1);
+            Accounts::clearCookies();
             tc_respond(['ok' => true]);
 
         case 'me':

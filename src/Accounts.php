@@ -3,7 +3,9 @@
 /** Users, collections, memberships and signed-in sessions. Every account SQL statement lives here. */
 final class Accounts
 {
-    const COOKIE = 'brickscan_auth';
+    const COOKIE = 'tc_auth';
+    /** The cookie's name before the rename; still read so nobody is signed out by an upgrade. */
+    const LEGACY_COOKIE = 'brickscan_auth';
     const MAX_MEMBERS = 25;
 
     /** @var PDO */
@@ -267,11 +269,40 @@ final class Accounts
             || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
     }
 
-    public static function setCookie(string $value, int $expires): void
+    /**
+     * TC_COOKIE_DOMAIN (e.g. "thingcollector.app") when this request's host is that domain or
+     * one of its subdomains, so one sign-in covers books., lego. and the rest; otherwise "".
+     */
+    public static function cookieDomain(): string
     {
-        $opts = 'path=' . self::basePath() . '; HttpOnly; SameSite=Lax' . (self::isHttps() ? '; Secure' : '');
+        $domain = strtolower(ltrim((string)TC_COOKIE_DOMAIN, '.'));
+        if ($domain === '') {
+            return '';
+        }
+        $host = strtolower((string)parse_url('//' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST));
+        if ($host === $domain || substr($host, -strlen($domain) - 1) === '.' . $domain) {
+            return $domain;
+        }
+        return '';
+    }
+
+    /** $hostOnly leaves out Domain=, to reach a cookie that was set without one. */
+    public static function setCookie(string $value, int $expires, string $name = self::COOKIE, bool $hostOnly = false): void
+    {
+        $domain = $hostOnly ? '' : self::cookieDomain();
+        $opts = 'path=' . self::basePath() . ($domain !== '' ? '; Domain=' . $domain : '')
+            . '; HttpOnly; SameSite=Lax' . (self::isHttps() ? '; Secure' : '');
         $exp = $expires > 0 ? '; Expires=' . gmdate('D, d M Y H:i:s \G\M\T', $expires) . '; Max-Age=' . max(0, $expires - time()) : '';
-        // Built by hand: setcookie()'s options array (SameSite) needs PHP 7.3+.
-        header('Set-Cookie: ' . self::COOKIE . '=' . rawurlencode($value) . $exp . '; ' . $opts, false);
+        header('Set-Cookie: ' . $name . '=' . rawurlencode($value) . $exp . '; ' . $opts, false);
+    }
+
+    /** Signs this browser out: the current cookie, a host-only copy of it, and the pre-rename one. */
+    public static function clearCookies(): void
+    {
+        self::setCookie('', 1);
+        if (self::cookieDomain() !== '') {
+            self::setCookie('', 1, self::COOKIE, true);
+        }
+        self::setCookie('', 1, self::LEGACY_COOKIE, true);
     }
 }

@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thing Collector — a card catalog for everything you collect</title>
+<meta name="description" content="Thing Collector is a card catalog for your books, LEGO, wine, records and anything else you collect. Scan a barcode and the details fill in. Free, open source, and it runs on ordinary web hosting.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --oak: #a26d43;
+    --oak-dark: #6b4226;
+    --oak-grain: #8f5c36;
+    --card: #fcfbf6;
+    --rule-blue: #a9c1dc;
+    --rule-red: #c23b46;
+    --ink: #1e2532;
+    --ink-soft: #4a5263;
+    --brass: #b8913a;
+    --brass-light: #e2c77d;
+
+    --serif: "Libre Caslon Text", Georgia, "Times New Roman", serif;
+    --type: "Courier Prime", "Courier New", Courier, monospace;
+
+    --step--1: 0.875rem;
+    --step-0: 1.0625rem;
+    --step-1: 1.333rem;
+    --step-2: 1.777rem;
+    --step-3: 2.369rem;
+    --step-4: 3.157rem;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: var(--step-0);
+    line-height: 1.65;
+    color: var(--ink);
+    background: var(--card);
+  }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--brass); outline-offset: 3px; }
+  .wrap { width: min(68rem, 100% - 2.5rem); margin-inline: auto; }
+
+  /* ---------- Hero: the drawer ---------- */
+  .drawer {
+    background:
+      repeating-linear-gradient(92deg, rgba(0,0,0,0) 0 22px, rgba(60,30,10,.07) 22px 24px, rgba(0,0,0,0) 24px 61px, rgba(255,230,200,.05) 61px 63px),
+      repeating-linear-gradient(88deg, rgba(0,0,0,0) 0 140px, rgba(60,30,10,.08) 140px 146px),
+      linear-gradient(180deg, var(--oak) 0%, var(--oak-grain) 100%);
+    padding: 3.5rem 0 0;
+    overflow: hidden;
+    border-bottom: 10px solid var(--oak-dark);
+  }
+  .label-holder {
+    width: min(23rem, 88%);
+    margin: 0 auto;
+    padding: 0.55rem;
+    background: linear-gradient(180deg, var(--brass-light), var(--brass) 55%, #8d6c25);
+    border-radius: 4px;
+    box-shadow: 0 2px 0 rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.5);
+    position: relative;
+  }
+  .label-holder::before, .label-holder::after {
+    content: "";
+    position: absolute; top: 50%;
+    width: 9px; height: 9px; margin-top: -4.5px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #f3e3b0, #7a5a1c);
+  }
+  .label-holder::before { left: -16px; }
+  .label-holder::after { right: -16px; }
+  .label-holder h1 {
+    margin: 0;
+    background: var(--card);
+    font-family: var(--type);
+    font-weight: 700;
+    font-size: clamp(1.35rem, 4vw, 1.85rem);
+    letter-spacing: 0.02em;
+    text-align: center;
+    padding: 0.4rem 0.5rem 0.3rem;
+    line-height: 1.2;
+  }
+  .pull {
+    display: block;
+    width: 6.5rem; height: 1.6rem;
+    margin: 1.1rem auto 0;
+    border-radius: 0 0 3.5rem 3.5rem;
+    background: linear-gradient(180deg, #8d6c25, var(--brass) 40%, var(--brass-light));
+    box-shadow: 0 3px 0 rgba(0,0,0,.25);
+  }
+
+  .hero-card-zone { padding: 2.75rem 0 0; }
+  .catalog-card {
+    position: relative;
+    width: min(40rem, 100%);
+    margin: 0 auto;
+    aspect-ratio: 5 / 3;
+    --pl: 2.4rem; --pr: 1.6rem; --lh: 1.7rem;
+    display: flex; flex-direction: column;
+    background: var(--card);
+    box-shadow: 0 -1px 0 rgba(0,0,0,.08), 0 18px 30px -14px rgba(40,20,5,.55);
+    padding: 1.05rem var(--pr) 1rem var(--pl);
+    font-family: var(--type);
+    font-size: clamp(0.82rem, 1.9vw, 1.02rem);
+    line-height: 1.7rem;
+    color: var(--ink);
+    transform: translateY(1.25rem);
+  }
+  .catalog-card::after {
+    /* the punched rod hole */
+    content: "";
+    position: absolute; left: 50%; bottom: 0.85rem;
+    width: 1.05rem; height: 1.05rem; margin-left: -0.525rem;
+    border-radius: 50%;
+    background: var(--oak-grain);
+    box-shadow: inset 0 2px 3px rgba(0,0,0,.4);
+  }
+  .card-head {
+    display: flex; justify-content: space-between; gap: 1rem;
+    align-items: flex-end;
+    font-weight: 700;
+    margin: 0 calc(var(--pr) * -1) 0 calc(var(--pl) * -1);
+    padding: 0.5rem var(--pr) 0.35rem var(--pl);
+    border-bottom: 2px solid var(--rule-red);
+  }
+  .card-head span:last-child { font-weight: 400; color: var(--ink-soft); }
+  .card-body {
+    flex: 1;
+    margin: 0 calc(var(--pr) * -1) 0 calc(var(--pl) * -1);
+    padding: 0 var(--pr) 0 var(--pl);
+    line-height: var(--lh);
+    background: repeating-linear-gradient(180deg, transparent 0 calc(var(--lh) - 1px), var(--rule-blue) calc(var(--lh) - 1px) var(--lh));
+  }
+  .card-body p { margin: 0; }
+  .card-body .indent { padding-left: 2.2em; }
+  .typed .cursor {
+    display: inline-block; width: 0.55em; height: 1.05em;
+    background: var(--ink); vertical-align: -0.15em; margin-left: 1px;
+    animation: blink 1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* ---------- Intro below hero ---------- */
+  .intro { padding: 5.5rem 0 1rem; }
+  .intro p {
+    max-width: 36rem;
+    margin: 0 auto;
+    font-size: var(--step-1);
+    line-height: 1.55;
+    text-align: center;
+  }
+  .actions {
+    display: flex; flex-wrap: wrap; gap: 0.9rem 1.5rem;
+    justify-content: center; align-items: center;
+    margin-top: 2rem;
+  }
+  .btn {
+    display: inline-block;
+    font-family: var(--type);
+    font-weight: 700;
+    font-size: var(--step-0);
+    text-decoration: none;
+    color: var(--card);
+    background: var(--ink);
+    padding: 0.85rem 1.6rem;
+    border-radius: 3px;
+    box-shadow: 0 3px 0 var(--rule-red);
+    transition: transform .12s ease, box-shadow .12s ease;
+  }
+  .btn:hover { transform: translateY(1px); box-shadow: 0 2px 0 var(--rule-red); }
+  .btn:active { transform: translateY(3px); box-shadow: 0 0 0 var(--rule-red); }
+  .quiet { font-size: var(--step--1); color: var(--ink-soft); font-style: italic; }
+
+  /* ---------- Section scaffolding ---------- */
+  section.block { padding: 5rem 0; }
+  section.block + section.block { border-top: 2px solid var(--rule-red); }
+  .block h2 {
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: var(--step-3);
+    line-height: 1.15;
+    margin: 0 0 0.75rem;
+    max-width: 22ch;
+  }
+  .block .lede { max-width: 38rem; margin: 0 0 2.75rem; color: var(--ink-soft); }
+
+  /* ---------- How it works (a true sequence) ---------- */
+  .steps {
+    list-style: none; margin: 0; padding: 0;
+    display: grid; gap: 1.5rem;
+    grid-template-columns: repeat(3, 1fr);
+    counter-reset: step;
+  }
+  .steps li {
+    counter-increment: step;
+    border-top: 2px solid var(--ink);
+    padding-top: 1.1rem;
+  }
+  .steps li::before {
+    content: counter(step);
+    display: block;
+    font-family: var(--type);
+    font-weight: 700;
+    font-size: var(--step-2);
+    line-height: 1;
+    margin-bottom: 0.9rem;
+    color: var(--rule-red);
+  }
+  .steps h3 { font-size: var(--step-1); font-weight: 700; margin: 0 0 0.4rem; line-height: 1.3; }
+  .steps p { margin: 0; max-width: 30ch; }
+
+  /* ---------- Drawers: what you can collect ---------- */
+  .cabinet {
+    display: grid;
+    grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+    gap: 2.5rem;
+    align-items: start;
+  }
+  .tabs { display: grid; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+  .tab {
+    width: 100%;
+    display: flex; align-items: center; gap: 0.8rem;
+    text-align: left;
+    font: inherit;
+    font-family: var(--type);
+    font-size: var(--step-0);
+    color: var(--ink);
+    background:
+      repeating-linear-gradient(92deg, rgba(0,0,0,0) 0 18px, rgba(60,30,10,.07) 18px 20px),
+      linear-gradient(180deg, #c7976b, #b07c51);
+    border: 0;
+    border-radius: 3px;
+    padding: 0.55rem 0.75rem;
+    cursor: pointer;
+    box-shadow: inset 0 -3px 0 rgba(60,30,10,.25);
+  }
+  .tab .slot {
+    flex: 0 0 auto;
+    background: var(--card);
+    padding: 0.1rem 0.55rem;
+    border: 2px solid var(--brass);
+    border-radius: 2px;
+    min-width: 7.5rem;
+  }
+  .tab[aria-selected="true"] {
+    background:
+      repeating-linear-gradient(92deg, rgba(0,0,0,0) 0 18px, rgba(60,30,10,.09) 18px 20px),
+      linear-gradient(180deg, var(--oak), var(--oak-dark));
+    color: var(--card);
+    transform: translateX(0.6rem);
+  }
+  .tab[aria-selected="true"] .slot { color: var(--ink); border-color: var(--brass-light); }
+  .tab .count { font-size: var(--step--1); opacity: 0.85; }
+  .tab:not([aria-selected="true"]):hover { transform: translateX(0.25rem); }
+  .tab { transition: transform .18s ease; }
+
+  .sample {
+    position: relative;
+    aspect-ratio: 5 / 3;
+    width: 100%;
+    max-width: 36rem;
+    --pl: 2rem; --pr: 1.4rem; --lh: 1.6rem;
+    display: flex; flex-direction: column;
+    background: var(--card);
+    border: 1px solid #e3dfd2;
+    box-shadow: 0 14px 26px -16px rgba(40,20,5,.5);
+    padding: 0.85rem var(--pr) 1rem var(--pl);
+    font-family: var(--type);
+    font-size: clamp(0.8rem, 1.6vw, 0.98rem);
+    line-height: 1.6rem;
+  }
+  .sample::after {
+    content: "";
+    position: absolute; left: 50%; bottom: 0.7rem;
+    width: 0.95rem; height: 0.95rem; margin-left: -0.475rem;
+    border-radius: 50%;
+    background: #e7e3d6;
+    box-shadow: inset 0 2px 3px rgba(0,0,0,.25);
+  }
+  .sample-note { margin: 1rem 0 0; font-size: var(--step--1); color: var(--ink-soft); font-style: italic; }
+  .sample.flip { animation: file-in .28s ease-out; }
+  @keyframes file-in { from { transform: translateY(-0.6rem); opacity: .4; } to { transform: none; opacity: 1; } }
+
+  /* ---------- Why ---------- */
+  .why {
+    display: grid; gap: 0 3rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 0; padding: 0; list-style: none;
+  }
+  .why li {
+    padding: 1.4rem 0 1.5rem;
+    border-bottom: 1px solid var(--rule-blue);
+  }
+  .why h3 { margin: 0 0 0.35rem; font-size: var(--step-1); line-height: 1.3; }
+  .why p { margin: 0; max-width: 34ch; }
+
+  /* ---------- Closing ---------- */
+  .closing {
+    background:
+      repeating-linear-gradient(92deg, rgba(0,0,0,0) 0 22px, rgba(60,30,10,.07) 22px 24px),
+      linear-gradient(180deg, var(--oak-grain), var(--oak-dark));
+    color: var(--card);
+    padding: 4.5rem 0;
+    text-align: center;
+  }
+  .closing h2 {
+    font-weight: 400;
+    font-size: var(--step-3);
+    line-height: 1.2;
+    margin: 0 auto 1.5rem;
+    max-width: 20ch;
+  }
+  .closing .btn { background: var(--card); color: var(--ink); box-shadow: 0 3px 0 var(--brass); }
+  .closing .btn:hover { box-shadow: 0 2px 0 var(--brass); }
+  .closing .quiet { color: #ead9c4; }
+
+  footer {
+    padding: 2rem 0 2.5rem;
+    font-size: var(--step--1);
+    color: var(--ink-soft);
+  }
+  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 2rem; }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 760px) {
+    :root { --step-3: 1.95rem; }
+    .steps { grid-template-columns: 1fr; gap: 2rem; }
+    .cabinet { grid-template-columns: 1fr; gap: 1.5rem; }
+    .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tab { flex-direction: column; align-items: stretch; gap: 0.3rem; }
+    .tab .slot { min-width: 0; }
+    .tab[aria-selected="true"] { transform: translateY(-0.2rem); }
+    .tab:not([aria-selected="true"]):hover { transform: none; }
+    .why { grid-template-columns: 1fr; }
+    .catalog-card { aspect-ratio: auto; min-height: 15rem; padding-bottom: 2.6rem; }
+    .sample { aspect-ratio: auto; min-height: 14rem; padding-bottom: 2.4rem; }
+    .intro { padding-top: 4.5rem; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="drawer">
+  <div class="wrap">
+    <div class="label-holder"><h1>Thing Collector</h1></div>
+    <span class="pull" aria-hidden="true"></span>
+
+    <div class="hero-card-zone">
+      <div class="catalog-card" role="img" aria-label="A library catalog card describing Thing Collector: a card catalog for everything you collect. Scan a barcode and the details fill in. Free and open source.">
+        <div class="card-head" aria-hidden="true">
+          <span>COLLECTION</span>
+          <span>No. 0001</span>
+        </div>
+        <div class="card-body typed" aria-hidden="true" id="hero-typed">
+          <p>Thing Collector.</p>
+          <p class="indent">A card catalog for everything you collect.</p>
+          <p class="indent">Scan a barcode; the details fill in.</p>
+          <p class="indent">Books, LEGO, wine, records, games, anything.</p>
+          <p class="indent">Free, open source, runs on your own web host.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="intro">
+    <div class="wrap">
+      <p>Keep a proper record of the things you own, with a drawer for each collection and a card for every item.</p>
+      <div class="actions">
+        <a class="btn" href="https://thingcollector.app">Open Thing Collector</a>
+        <span class="quiet">Works on a phone, tablet or laptop.</span>
+      </div>
+    </div>
+  </div>
+
+  <section class="block" aria-labelledby="how">
+    <div class="wrap">
+      <h2 id="how">Three steps from shelf to catalog</h2>
+      <p class="lede">Cataloging used to mean typing every title by hand. Now it takes a few seconds per item.</p>
+      <ol class="steps">
+        <li>
+          <h3>Scan the barcode</h3>
+          <p>Point your camera at the ISBN on a book, the code on a LEGO box or the label on a bottle.</p>
+        </li>
+        <li>
+          <h3>Check the card</h3>
+          <p>Title, author, set number or vintage fill in automatically. Add notes, a location or a photo.</p>
+        </li>
+        <li>
+          <h3>File it away</h3>
+          <p>The card goes into its drawer, ready to search, sort and browse whenever you need it.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="drawers">
+    <div class="wrap">
+      <h2 id="drawers">A drawer for every collection</h2>
+      <p class="lede">Each kind of collection gets cards suited to it. Pick a drawer to see an example.</p>
+
+      <div class="cabinet">
+        <ul class="tabs" role="tablist" aria-label="Collection drawers">
+          <li><button class="tab" role="tab" aria-selected="true" aria-controls="sample" data-drawer="books"><span class="slot">Books</span></button></li>
+          <li><button class="tab" role="tab" aria-selected="false" aria-controls="sample" data-drawer="lego" tabindex="-1"><span class="slot">LEGO</span></button></li>
+          <li><button class="tab" role="tab" aria-selected="false" aria-controls="sample" data-drawer="wine" tabindex="-1"><span class="slot">Wine</span></button></li>
+          <li><button class="tab" role="tab" aria-selected="false" aria-controls="sample" data-drawer="records" tabindex="-1"><span class="slot">Records</span></button></li>
+          <li><button class="tab" role="tab" aria-selected="false" aria-controls="sample" data-drawer="games" tabindex="-1"><span class="slot">Games</span></button></li>
+          <li><button class="tab" role="tab" aria-selected="false" aria-controls="sample" data-drawer="anything" tabindex="-1"><span class="slot">Anything else</span></button></li>
+        </ul>
+
+        <div>
+          <div class="sample" id="sample" role="tabpanel" aria-live="polite">
+            <div class="card-head"><span id="s-head">BOOKS</span><span id="s-num">Shelf 3</span></div>
+            <div class="card-body" id="s-body"></div>
+          </div>
+          <p class="sample-note">Example card. Your own cards fill in from the barcode you scan.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="why">
+    <div class="wrap">
+      <h2 id="why">Built to be yours</h2>
+      <p class="lede">Your collection took years to build. The record of it should last just as long.</p>
+      <ul class="why">
+        <li>
+          <h3>Free and open source</h3>
+          <p>No subscription and no per-collection fees. Read the code, change it, share it.</p>
+        </li>
+        <li>
+          <h3>Runs on ordinary web hosting</h3>
+          <p>Upload a folder to almost any web host and it runs. No servers or containers to manage.</p>
+        </li>
+        <li>
+          <h3>Your data stays with you</h3>
+          <p>Your catalog lives on your own host, in one database file you can download anytime.</p>
+        </li>
+        <li>
+          <h3>A list ready for insurance</h3>
+          <p>If the worst happens, you already have a full record of what you own.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="closing">
+    <div class="wrap">
+      <h2>Start your catalog with the next thing you pick up.</h2>
+      <div class="actions">
+        <a class="btn" href="https://thingcollector.app">Open Thing Collector</a>
+      </div>
+      <p class="quiet">Source code and self-hosting guide coming soon.</p>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Thing Collector</span>
+    <span>The app lives at <a href="https://thingcollector.app">thingcollector.app</a></span>
+  </div>
+</footer>
+
+<script>
+  (function () {
+    var samples = {
+      books: {
+        head: "BOOKS", num: "Shelf 3",
+        lines: ["Melville, Herman.", "Moby-Dick; or, The Whale.", "Hardcover, illustrated edition.", "ISBN on file. Living room, top shelf.", "Condition: good. Read twice."]
+      },
+      lego: {
+        head: "LEGO", num: "Bin 12",
+        lines: ["Lighthouse.", "Creator set, 3-in-1.", "Set number and piece count from box.", "Built. Instructions and box kept.", "Location: studio shelf."]
+      },
+      wine: {
+        head: "WINE", num: "Rack B",
+        lines: ["Cabernet Sauvignon.", "Napa Valley, 2018.", "750 ml. Quantity: 3 bottles.", "Bought for a special occasion.", "Drink by: 2030."]
+      },
+      records: {
+        head: "RECORDS", num: "Crate 2",
+        lines: ["Davis, Miles.", "Kind of Blue.", "LP, reissue pressing.", "Sleeve: very good. Vinyl: near mint.", "Filed under jazz."]
+      },
+      games: {
+        head: "GAMES", num: "Closet",
+        lines: ["Strategy board game.", "2 to 4 players, about 90 minutes.", "Base game plus one expansion.", "All pieces counted and bagged.", "Lent to a neighbor."]
+      },
+      anything: {
+        head: "ANYTHING ELSE", num: "Drawer 9",
+        lines: ["Fountain pen.", "Black resin, medium nib.", "No barcode, so added by hand.", "Gift, with original box.", "Location: desk, top drawer."]
+      }
+    };
+
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+    var card = document.getElementById('sample');
+    var head = document.getElementById('s-head');
+    var num = document.getElementById('s-num');
+    var body = document.getElementById('s-body');
+
+    function show(key, animate) {
+      var s = samples[key];
+      head.textContent = s.head;
+      num.textContent = s.num;
+      body.innerHTML = '';
+      s.lines.forEach(function (t, i) {
+        var p = document.createElement('p');
+        p.textContent = t;
+        if (i > 0) p.className = 'indent';
+        body.appendChild(p);
+      });
+      if (animate) {
+        card.classList.remove('flip');
+        void card.offsetWidth;
+        card.classList.add('flip');
+      }
+    }
+
+    function select(tab, focus) {
+      tabs.forEach(function (t) {
+        var on = t === tab;
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+        t.tabIndex = on ? 0 : -1;
+      });
+      if (focus) tab.focus();
+      show(tab.dataset.drawer, true);
+    }
+
+    tabs.forEach(function (tab, i) {
+      tab.addEventListener('click', function () { select(tab, false); });
+      tab.addEventListener('keydown', function (e) {
+        var next = null;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+        if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+        if (e.key === 'Home') next = tabs[0];
+        if (e.key === 'End') next = tabs[tabs.length - 1];
+        if (next) { e.preventDefault(); select(next, true); }
+      });
+    });
+
+    show('books', false);
+
+    /* The one orchestrated moment: the hero card types itself once. */
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var typed = document.getElementById('hero-typed');
+    if (!reduce && typed) {
+      var paras = Array.prototype.slice.call(typed.querySelectorAll('p'));
+      var texts = paras.map(function (p) { return p.textContent; });
+      paras.forEach(function (p) { p.textContent = ' '; });
+      var cursor = document.createElement('span');
+      cursor.className = 'cursor';
+      var pi = 0, ci = 0;
+      function tick() {
+        if (pi >= paras.length) { return; }
+        var t = texts[pi];
+        ci++;
+        paras[pi].textContent = t.slice(0, ci);
+        paras[pi].appendChild(cursor);
+        if (ci >= t.length) { pi++; ci = 0; setTimeout(tick, 260); }
+        else { setTimeout(tick, 22 + Math.random() * 30); }
+      }
+      setTimeout(tick, 500);
+    }
+  })();
+</script>
+</body>
+</html>

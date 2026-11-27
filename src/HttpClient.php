@@ -1,0 +1,79 @@
+<?php
+
+/** Thrown when an outside API fails in a way that should be retried, never cached. */
+final class UpstreamException extends RuntimeException
+{
+}
+
+/** The one place that makes outgoing HTTP requests. */
+final class HttpClient
+{
+    /**
+     * @param array<string,string> $headers
+     * @return array{status:int,body:string,retry_after:int,max_age:int}
+     */
+    public static function get(string $url, array $headers = []): array
+    {
+        $attempt = 0;
+        while (true) {
+            $attempt++;
+            $res = self::once($url, $headers);
+            // One polite retry on rate limiting, then give up and let the user retry.
+            if ($res['status'] === 429 && $attempt === 1) {
+                $wait = $res['retry_after'] > 0 ? min($res['retry_after'], 3) : 2;
+                sleep($wait);
+                continue;
+            }
+            return $res;
+        }
+    }
+
+    private static function once(string $url, array $headers): array
+    {
+        $ch = curl_init($url);
+        $h = ['Accept: application/json'];
+        foreach ($headers as $k => $v) {
+            $h[] = $k . ': ' . $v;
+        }
+        $retryAfter = 0;
+        $maxAge = 0;
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 3,
+            CURLOPT_CONNECTTIMEOUT => BRICKSCAN_HTTP_CONNECT_TIMEOUT,
+            CURLOPT_TIMEOUT => BRICKSCAN_HTTP_TIMEOUT,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_USERAGENT => BRICKSCAN_USER_AGENT,
+            CURLOPT_HTTPHEADER => $h,
+            CURLOPT_HEADERFUNCTION => function ($ch, $line) use (&$retryAfter, &$maxAge) {
+                if (stripos($line, 'Retry-After:') === 0) {
+                    $retryAfter = (int)trim(substr($line, 12));
+                } elseif (stripos($line, 'Cache-Control:') === 0 && preg_match('/max-age=(\d+)/i', $line, $m)) {
+                    $maxAge = (int)$m[1];
+                }
+                return strlen($line);
+            },
+        ]);
+        $body = curl_exec($ch);
+        if ($body === false) {
+            $err = curl_error($ch);
+            curl_close($ch);
+            throw new UpstreamException('Network error: ' . $err);
+        }
+        $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        return ['status' => $status, 'body' => (string)$body, 'retry_after' => $retryAfter, 'max_age' => $maxAge];
+    }
+
+    /** Decode JSON or throw an UpstreamException. */
+    public static function json(string $body, string $who)
+    {
+        $data = json_decode($body, true);
+        if (!is_array($data)) {
+            throw new UpstreamException($who . ' returned something that is not JSON.');
+        }
+        return $data;
+    }
+}

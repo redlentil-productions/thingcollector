@@ -1,0 +1,513 @@
+/* BrickScanner: one Alpine component holding all UI state. The server is the
+ * source of truth; the browser only remembers conveniences in localStorage. */
+
+(function () {
+  'use strict';
+
+  var LS = {
+    session: 'brickscan_session_id',
+    location: 'brickscan_location_id',
+    tab: 'brickscan_tab',
+    camera: 'brickscan_camera'
+  };
+  var CSRF = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+  var ME = window.BRICKSCAN_ME || { user: {}, collections: [], collection_id: 0, role: 'member' };
+  /** Batches and the last location are remembered per collection. */
+  function ck(k) { return k + '_' + ME.collection_id; }
+  function signedOut() { window.location.reload(); } // index.php shows the sign-in page
+
+  function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { if (v === null || v === undefined) { window.localStorage.removeItem(k); } else { window.localStorage.setItem(k, String(v)); } } catch (e) { /* private mode */ } }
+
+  function ApiError(message, status, data) { this.message = message; this.status = status; this.data = data || {}; }
+  ApiError.prototype = Object.create(Error.prototype);
+
+  async function parse(res) {
+    var data;
+    try { data = await res.json(); } catch (e) { throw new ApiError('The server sent an unreadable answer (HTTP ' + res.status + ').', res.status); }
+    if (res.status === 401) { signedOut(); throw new ApiError('Signed out.', 401, data); }
+    if (!res.ok || data.ok === false) { throw new ApiError(data.error || ('HTTP ' + res.status), res.status, data); }
+    return data;
+  }
+  async function apiGet(url) {
+    var res;
+    try { res = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' }); }
+    catch (e) { throw new ApiError('Can’t reach the server. Check your connection.', 0); }
+    return parse(res);
+  }
+  async function apiPost(url, body) {
+    var res;
+    try {
+      res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': CSRF }, body: JSON.stringify(body || {}) });
+    } catch (e) { throw new ApiError('Can’t reach the server. Check your connection.', 0); }
+    return parse(res);
+  }
+
+  // Hardware and library objects live outside Alpine's reactive data (Proxies break them).
+  var cam = null;
+  var worker = null;
+  var clientSeq = 0;
+  var searchTimer = null;
+  var listRequest = 0;
+  var audioCtx = null;
+
+  function beep(ok) {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.value = ok ? 1320 : 440; g.gain.value = 0.06;
+      o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.09);
+    } catch (e) { /* no audio */ }
+    if (navigator.vibrate) { try { navigator.vibrate(ok ? 40 : [30, 40, 30]); } catch (e) {} }
+  }
+
+  /** Same rules as the server's Capture::classify, enough to de-duplicate locally. */
+  function localKey(raw) {
+    var s = String(raw).trim().replace(/\s+/g, '');
+    var m = s.match(/^(\d{2,7})-(\d{1,2})$/);
+    if (m) return m[1].replace(/^0+/, '') + '-' + parseInt(m[2], 10);
+    if (/^\d{2,7}$/.test(s)) return s.replace(/^0+/, '') + '-1';
+    if (/^\d{8}$|^\d{12,14}$/.test(s)) { while (s.length > 13 && s[0] === '0') s = s.slice(1); while (s.length < 13) s = '0' + s; return s; }
+    return s;
+  }
+
+  window.brickscan = function () {
+    return {
+      tab: 'scan',
+      me: ME,
+      share: { name: '', email: '', members: [] },
+      sessionId: null,
+      queue: [],
+      typed: '',
+      importOpen: false,
+      importText: '',
+      commitLocation: '',
+      committing: false,
+      locations: [],
+      themes: [],
+      totals: { sets: 0, copies: 0, pieces: 0, unassigned: 0 },
+      camera: { on: false, error: '', label: '', count: 0, mirrored: false, flash: false },
+      inv: { sets: [], total: 0, offset: 0, hasMore: false, loading: false, q: '', location: 'all', theme: '', sort: 'recent' },
+      detail: null,
+      newLoc: { name: '', note: '' },
+      editLoc: { id: 0 },
+      toasts: [],
+
+      // Alpine calls init() by itself. Don't add x-init too, or everything starts twice.
+      async init() {
+        var t = lsGet(LS.tab);
+        if (t === 'scan' || t === 'inventory' || t === 'locations' || t === 'sharing') this.tab = t;
+        this.commitLocation = lsGet(ck(LS.location)) || '';
+        this.share.name = this.collectionName();
+        this.startWorker();
+        await Promise.all([this.refreshMeta(), this.resumeOrStart()]);
+        if (this.tab === 'inventory') this.loadSets();
+        if (this.tab === 'sharing') this.loadMembers();
+        var self = this;
+        document.addEventListener('visibilitychange', function () { if (document.hidden && self.camera.on) self.stopCamera(); });
+      },
+
+      // ---------------------------------------------------------- toasts
+      toast(text, kind) {
+        var id = ++clientSeq, self = this;
+        this.toasts.push({ id: id, text: text, kind: kind || 'info' });
+        setTimeout(function () { self.dismissToast(id); }, kind === 'error' ? 6000 : 3500);
+      },
+      dismissToast(id) { this.toasts = this.toasts.filter(function (t) { return t.id !== id; }); },
+
+      setTab(t) {
+        this.tab = t; lsSet(LS.tab, t);
+        if (t !== 'scan' && this.camera.on) this.stopCamera();
+        if (t === 'inventory') this.loadSets();
+        if (t === 'sharing') this.loadMembers();
+        if (t !== 'scan') this.refreshMeta();
+      },
+
+      // ---------------------------------------------------------- account
+      collectionName() {
+        var id = this.me.collection_id;
+        var c = this.me.collections.find(function (x) { return x.id === id; });
+        return c ? c.name : '';
+      },
+      async switchCollection(id) {
+        if (this.camera.on) this.stopCamera();
+        try { await apiPost('api/auth.php?action=switch', { collection_id: parseInt(id, 10) }); window.location.reload(); }
+        catch (e) { this.toast(e.message, 'error'); }
+      },
+      async signOut() {
+        if (this.camera.on) this.stopCamera();
+        try { await apiPost('api/auth.php?action=logout', {}); } catch (e) { /* signed out either way */ }
+        window.location.reload();
+      },
+      async loadMembers() {
+        try { var d = await apiGet('api/auth.php?action=members'); this.share.members = d.members; }
+        catch (e) { this.toast(e.message, 'error'); }
+      },
+      async addMember() {
+        try {
+          var d = await apiPost('api/auth.php?action=add_member', { email: this.share.email.trim() });
+          this.share.members = d.members;
+          this.toast('Shared with ' + this.share.email.trim() + '.', 'ok');
+          this.share.email = '';
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+      async removeMember(m) {
+        var leaving = m.email.toLowerCase() === (this.me.user.email || '').toLowerCase();
+        if (!confirm(leaving ? 'Leave “' + this.collectionName() + '”? You’ll need its owner to share it again.'
+          : 'Stop sharing this collection with ' + m.email + '?')) return;
+        try {
+          var d = await apiPost('api/auth.php?action=remove_member', { member_id: m.id });
+          if (d.left) { window.location.reload(); return; }
+          this.share.members = this.share.members.filter(function (x) { return x.id !== m.id; });
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+      async renameCollection() {
+        var name = this.share.name.trim(), id = this.me.collection_id;
+        try {
+          await apiPost('api/auth.php?action=rename', { name: name });
+          this.me.collections.forEach(function (c) { if (c.id === id) c.name = name; });
+          this.toast('Renamed.', 'ok');
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+
+      // ---------------------------------------------------------- session
+      async resumeOrStart() {
+        var saved = parseInt(lsGet(ck(LS.session)) || '', 10);
+        if (saved > 0) {
+          try {
+            var d = await apiGet('api/session.php?action=items&session_id=' + saved);
+            this.sessionId = saved;
+            this.queue = d.items.map(this.fromServer.bind(this));
+            return;
+          } catch (e) { if (e.status !== 404) { this.toast(e.message, 'error'); return; } }
+        }
+        await this.newSession();
+      },
+      async newSession() {
+        try {
+          var d = await apiPost('api/session.php?action=start', { device_label: navigator.userAgent.slice(0, 120) });
+          this.sessionId = d.session_id; lsSet(ck(LS.session), d.session_id); this.queue = [];
+        } catch (e) { this.toast('Couldn’t start a batch: ' + e.message, 'error'); }
+      },
+
+      fromServer(r) {
+        var it = Object.assign({ clientId: ++clientSeq, key: r.item_key, fixing: false, fixNum: '', fixName: '', fixYear: '', needsName: false }, r);
+        // A lookup cut off by a reload is never going to answer: offer a retry instead.
+        if (it.status === 'pending') { it.status = 'error'; it.message = 'Lookup was interrupted.'; }
+        return it;
+      },
+
+      // ---------------------------------------------------------- capture
+      startWorker() {
+        try {
+          worker = new Worker(window.BRICKSCAN_WORKER_URL);
+          var self = this;
+          worker.onmessage = function (ev) { self.onResult(ev.data); };
+        } catch (e) { worker = null; }
+      },
+
+      capture(raw, source, qty) {
+        raw = String(raw || '').trim();
+        if (!raw || !this.sessionId) return;
+        var key = localKey(raw);
+        var existing = this.queue.find(function (q) { return q.key === key && q.status !== 'error'; });
+        if (existing) {
+          if (source === 'scan') this.toast((existing.name || existing.display_num || raw) + ' is already in this batch. Use + for another copy.');
+          return;
+        }
+        var item = { clientId: ++clientSeq, key: key, raw_value: raw, status: 'pending', source: source, qty: qty || 1,
+          name: '', display_num: '', image_url: '', fixing: false, fixNum: '', fixName: '', fixYear: '', needsName: false };
+        this.queue.unshift(item);
+        this.send(item);
+      },
+
+      send(item) {
+        var msg = { clientId: item.clientId, sessionId: this.sessionId, barcode: item.raw_value, source: item.source, qty: item.qty || 1,
+          csrf: CSRF, endpoint: new URL('api/scan_handler.php', document.baseURI).href };
+        if (worker) { worker.postMessage(msg); return; }
+        var self = this; // no worker support: same request on the main thread
+        fetch(msg.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
+          body: JSON.stringify({ session_id: msg.sessionId, barcode: msg.barcode, source: msg.source, qty: msg.qty }) })
+          .then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); })
+          .catch(function () { return { status: 0, data: { ok: false, error: 'Can’t reach the server.' } }; })
+          .then(function (res) { self.onResult({ clientId: msg.clientId, httpStatus: res.status, data: res.data }); });
+      },
+
+      onResult(m) {
+        var idx = this.queue.findIndex(function (q) { return q.clientId === m.clientId; });
+        if (idx < 0) return;
+        if (m.httpStatus === 401) { signedOut(); return; }
+        var d = m.data || {};
+        var item = this.queue[idx];
+        if (d.status === 'duplicate') {
+          this.queue.splice(idx, 1);
+          var other = this.queue.find(function (q) { return q.item_id === d.duplicate_of; });
+          this.toast((d.name || d.display_num || item.raw_value) + ' is already in this batch' + (other ? '. Use + for another copy.' : '.'));
+          if (!other) this.reloadQueue();
+          return;
+        }
+        if (!d.item_id) {
+          item.status = 'error'; item.message = d.error || 'Lookup failed.';
+          if (m.httpStatus === 404) { this.toast('This batch was closed. Starting a new one.', 'error'); this.newSession(); }
+          else if (m.httpStatus === 409) this.toast(d.error, 'error');
+          return;
+        }
+        var keep = { clientId: item.clientId, fixing: false, fixNum: '', fixName: '', fixYear: '', needsName: false };
+        Object.assign(item, d, keep, { key: d.item_key || item.key });
+        if (d.status === 'found') this.flashCamera();
+      },
+
+      async reloadQueue() {
+        try {
+          var d = await apiGet('api/session.php?action=items&session_id=' + this.sessionId);
+          var pending = this.queue.filter(function (q) { return q.status === 'pending' && !q.item_id; });
+          this.queue = pending.concat(d.items.map(this.fromServer.bind(this)));
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+
+      submitTyped() {
+        var v = this.typed.trim();
+        if (!v) return;
+        this.capture(v, 'typed', 1);
+        this.typed = '';
+      },
+
+      async retry(it) {
+        it.status = 'pending'; it.message = '';
+        var oldId = it.item_id;
+        it.clientId = ++clientSeq; it.item_id = undefined;
+        // Drop the failed (or interrupted) row first, so the new attempt isn't seen as a repeat of it.
+        if (oldId) { try { await apiPost('api/session.php?action=remove_item', { item_id: oldId }); } catch (e) { /* gone already */ } }
+        this.send(it);
+      },
+
+      async setQty(it, qty) {
+        qty = Math.max(0, Math.min(99, qty));
+        var prev = it.qty; it.qty = qty; // show first, confirm later
+        try { await apiPost('api/session.php?action=set_qty', { item_id: it.item_id, qty: qty }); }
+        catch (e) { it.qty = prev; this.toast(e.message, 'error'); }
+      },
+
+      async removeItem(it) {
+        if (!it.item_id) { this.queue = this.queue.filter(function (q) { return q !== it; }); return; }
+        var before = this.queue.slice();
+        this.queue = this.queue.filter(function (q) { return q !== it; });
+        try { await apiPost('api/session.php?action=remove_item', { item_id: it.item_id }); }
+        catch (e) { this.queue = before; this.toast(e.message, 'error'); }
+      },
+
+      async assign(it, withName) {
+        var body = { item_id: it.item_id, set_num: it.fixNum };
+        if (withName) { body.name = it.fixName; body.year = it.fixYear ? parseInt(it.fixYear, 10) : null; }
+        try {
+          var d = await apiPost('api/session.php?action=assign', body);
+          if (d.merged_into) {
+            this.queue = this.queue.filter(function (q) { return q !== it; });
+            var target = this.queue.find(function (q) { return q.item_id === d.merged_into; });
+            if (target) Object.assign(target, d, { clientId: target.clientId, key: target.key });
+            this.toast('That set is already in this batch, so the two were combined. Use + if it’s a second box.');
+            return;
+          }
+          var keep = { clientId: it.clientId, key: it.key, fixNum: it.fixNum, fixName: it.fixName, fixYear: it.fixYear };
+          Object.assign(it, d, keep, { needsName: !!d.needs_name, fixing: !!d.needs_name });
+          if (d.status === 'found' && it.kind === 'barcode') this.toast('Got it. That barcode will be recognised next time.');
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+
+      async commit() {
+        if (this.committing) return;
+        this.committing = true;
+        lsSet(ck(LS.location), this.commitLocation || null);
+        try {
+          var d = await apiPost('api/session.php?action=commit', { session_id: this.sessionId, location_id: this.commitLocation ? parseInt(this.commitLocation, 10) : null });
+          var parts = [];
+          if (d.added) parts.push(d.added + ' added');
+          if (d.updated) parts.push(d.updated + ' updated');
+          if (d.skipped) parts.push(d.skipped + ' skipped');
+          this.toast('Saved: ' + (parts.join(', ') || 'nothing to change') + '.', 'ok');
+          lsSet(ck(LS.session), null);
+          await this.newSession();
+          this.refreshMeta();
+        } catch (e) {
+          this.toast(e.message, 'error');
+        } finally { this.committing = false; }
+      },
+
+      async discardBatch() {
+        if (!confirm('Throw away this whole batch? Nothing in it has been added to the inventory.')) return;
+        try { await apiPost('api/session.php?action=discard', { session_id: this.sessionId }); } catch (e) { /* already closed */ }
+        lsSet(ck(LS.session), null);
+        await this.newSession();
+      },
+
+      statusLabel(it) {
+        return { pending: 'Looking up', found: it.in_inventory ? 'Owned' : 'New', not_found: 'Not found', error: 'Failed', duplicate: 'Duplicate' }[it.status] || it.status;
+      },
+      batchCount() { return this.queue.length; },
+      pendingCount() { return this.queue.filter(function (q) { return q.status === 'pending'; }).length; },
+      commitCount() { return this.queue.filter(function (q) { return q.status === 'found' && (q.qty > 0 || (q.in_inventory && this.commitLocation)); }, this).length; },
+      batchSummary() {
+        var c = { found: 0, not_found: 0, error: 0, pending: 0 };
+        this.queue.forEach(function (q) { if (c[q.status] !== undefined) c[q.status]++; });
+        var out = [];
+        if (c.found) out.push(c.found + ' found');
+        if (c.pending) out.push(c.pending + ' looking up');
+        if (c.not_found) out.push(c.not_found + ' need a set number');
+        if (c.error) out.push(c.error + ' failed');
+        return out.join(' · ');
+      },
+
+      // ---------------------------------------------------------- import
+      importParsed() {
+        var counts = {}, order = [];
+        String(this.importText || '').split(/\r?\n/).forEach(function (line) {
+          var m = line.replace(/^﻿/, '').match(/^[\s"']*(\d{2,7}(?:-\d{1,2})?)(?!\d)/);
+          if (!m) return;
+          var k = localKey(m[1]);
+          if (!counts[k]) { counts[k] = { raw: m[1], qty: 0 }; order.push(k); }
+          counts[k].qty++;
+        });
+        return order.map(function (k) { return counts[k]; });
+      },
+      importSummary() {
+        var p = this.importParsed();
+        if (!p.length) return '';
+        var copies = p.reduce(function (a, b) { return a + b.qty; }, 0);
+        return p.length + ' sets' + (copies !== p.length ? ' (' + copies + ' boxes)' : '');
+      },
+      loadImportFile(ev) {
+        var f = ev.target.files && ev.target.files[0];
+        if (!f) return;
+        var self = this, r = new FileReader();
+        r.onload = function () { self.importText = String(r.result || ''); };
+        r.readAsText(f);
+        ev.target.value = '';
+      },
+      runImport() {
+        var list = this.importParsed(), self = this, added = 0;
+        if (list.length + this.queue.length > 500) { this.toast('A batch holds 500 items. Split the list up.', 'error'); return; }
+        list.forEach(function (x) {
+          var before = self.queue.length;
+          self.capture(x.raw, 'import', Math.min(99, x.qty));
+          if (self.queue.length > before) added++;
+        });
+        this.toast('Looking up ' + added + ' set' + (added === 1 ? '' : 's') + '…');
+        this.importText = ''; this.importOpen = false;
+      },
+
+      // ---------------------------------------------------------- camera
+      async startCamera() {
+        this.camera.error = '';
+        if (!window.BrickCamera) { this.camera.error = 'Scanner script failed to load.'; return; }
+        try {
+          cam = cam || new window.BrickCamera(document.getElementById('bs-video'));
+          var self = this;
+          var saved = null; try { saved = JSON.parse(lsGet(LS.camera) || 'null'); } catch (e) {}
+          var info = await cam.start(saved, function (code) { self.onDetected(code); });
+          this.camera.on = true;
+          this.camera.label = info.label || '';
+          this.camera.count = info.count;
+          this.camera.mirrored = info.facing === 'user';
+          lsSet(LS.camera, JSON.stringify(info.pref));
+        } catch (e) {
+          this.camera.on = false;
+          this.camera.error = (e && e.name === 'NotAllowedError') ? 'Camera permission was denied. Allow it in your browser settings, or type set numbers below.'
+            : (e && e.message) ? e.message : 'Couldn’t start the camera.';
+        }
+      },
+      stopCamera() { if (cam) cam.stop(); this.camera.on = false; },
+      async nextCamera() {
+        if (!cam) return;
+        try {
+          var info = await cam.next();
+          this.camera.label = info.label || ''; this.camera.mirrored = info.facing === 'user';
+          lsSet(LS.camera, JSON.stringify(info.pref));
+        } catch (e) { this.toast(e.message || 'Couldn’t switch camera.', 'error'); }
+      },
+      onDetected(code) {
+        var key = localKey(code);
+        var dupe = this.queue.some(function (q) { return q.key === key && q.status !== 'error'; });
+        beep(!dupe);
+        this.capture(code, 'scan', 1);
+      },
+      flashCamera() {
+        if (!this.camera.on) return;
+        var self = this; this.camera.flash = true;
+        setTimeout(function () { self.camera.flash = false; }, 250);
+      },
+
+      // ---------------------------------------------------------- inventory
+      async refreshMeta() {
+        try {
+          var d = await apiGet('api/library.php?action=locations');
+          this.locations = d.locations; this.themes = d.themes; this.totals = d.totals;
+          if (this.commitLocation && !this.locations.some(function (l) { return String(l.id) === this.commitLocation; }, this)) this.commitLocation = '';
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+      searchSoon() {
+        var self = this; clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () { self.loadSets(); }, 250);
+      },
+      async loadSets(more) {
+        var my = ++listRequest;
+        var off = more ? this.inv.offset + this.inv.sets.length : 0;
+        var qs = 'action=sets&location=' + encodeURIComponent(this.inv.location) + '&theme=' + encodeURIComponent(this.inv.theme)
+          + '&q=' + encodeURIComponent(this.inv.q) + '&sort=' + encodeURIComponent(this.inv.sort) + '&offset=' + off;
+        this.inv.loading = true;
+        try {
+          var d = await apiGet('api/library.php?' + qs);
+          if (my !== listRequest) return; // a newer request was sent; drop this answer
+          if (more) { this.inv.sets = this.inv.sets.concat(d.sets); }
+          else { this.inv.sets = d.sets; this.inv.offset = 0; }
+          this.inv.total = d.total; this.inv.hasMore = d.has_more;
+        } catch (e) { if (my === listRequest) this.toast(e.message, 'error'); }
+        finally { if (my === listRequest) this.inv.loading = false; }
+      },
+      openSet(s) {
+        this.detail = Object.assign({}, s, { edit: { quantity: s.quantity, location_id: s.location_id ? String(s.location_id) : '', condition: s.condition || '', notes: s.notes || '' } });
+      },
+      async saveSet() {
+        var d = this.detail; if (!d) return;
+        try {
+          var r = await apiPost('api/library.php?action=update_set', { set_id: d.id, quantity: d.edit.quantity,
+            location_id: d.edit.location_id ? parseInt(d.edit.location_id, 10) : null, condition: d.edit.condition, notes: d.edit.notes });
+          var i = this.inv.sets.findIndex(function (s) { return s.id === d.id; });
+          if (i >= 0) this.inv.sets.splice(i, 1, r.set);
+          this.detail = null; this.toast('Saved.', 'ok'); this.refreshMeta();
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+      async deleteSet(d) {
+        if (!confirm('Remove ' + d.display_num + ' ' + d.name + ' from the inventory?')) return;
+        try {
+          await apiPost('api/library.php?action=delete_set', { set_id: d.id });
+          this.inv.sets = this.inv.sets.filter(function (s) { return s.id !== d.id; });
+          this.inv.total = Math.max(0, this.inv.total - 1);
+          this.detail = null; this.refreshMeta();
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+
+      // ---------------------------------------------------------- locations
+      async createLocation() {
+        try {
+          await apiPost('api/library.php?action=create_location', { name: this.newLoc.name, note: this.newLoc.note });
+          this.newLoc = { name: '', note: '' }; this.refreshMeta();
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+      async saveLocation() {
+        try {
+          await apiPost('api/library.php?action=update_location', { location_id: this.editLoc.id, name: this.editLoc.name, note: this.editLoc.note });
+          this.editLoc = { id: 0 }; this.refreshMeta();
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+      async deleteLocation(l) {
+        if (!confirm('Delete “' + l.name + '”? Its ' + l.set_count + ' set(s) stay in the inventory with no location.')) return;
+        try {
+          await apiPost('api/library.php?action=delete_location', { location_id: l.id });
+          if (String(l.id) === this.commitLocation) this.commitLocation = '';
+          this.refreshMeta();
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+      viewLocation(l) { this.inv.location = String(l.id); this.setTab('inventory'); }
+    };
+  };
+})();

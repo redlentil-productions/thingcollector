@@ -1,0 +1,277 @@
+<?php
+
+/** Users, collections, memberships and signed-in sessions. Every account SQL statement lives here. */
+final class Accounts
+{
+    const COOKIE = 'brickscan_auth';
+    const MAX_MEMBERS = 25;
+
+    /** @var PDO */
+    private $db;
+
+    public function __construct(PDO $db)
+    {
+        $this->db = $db;
+    }
+
+    private function now(): string
+    {
+        return gmdate('Y-m-d\TH:i:s.000\Z');
+    }
+
+    // ------------------------------------------------------------ who may sign in
+
+    public static function isAllowlisted(string $email): bool
+    {
+        if (BRICKSCAN_ALLOW_ANY_GOOGLE_ACCOUNT) {
+            return true;
+        }
+        foreach (BRICKSCAN_ALLOWED_EMAILS as $a) {
+            if (strcasecmp(trim($a), $email) === 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The first allowlisted address inherits the inventory from before accounts existed. */
+    public static function isAdmin(string $email): bool
+    {
+        $first = BRICKSCAN_ALLOWED_EMAILS[0] ?? '';
+        return $first !== '' && strcasecmp(trim($first), $email) === 0;
+    }
+
+    public function hasInvite(string $email): bool
+    {
+        $st = $this->db->prepare('SELECT 1 FROM collection_members WHERE email = :e LIMIT 1');
+        $st->execute([':e' => $email]);
+        return (bool)$st->fetchColumn();
+    }
+
+    // ------------------------------------------------------------ users
+
+    public function upsertUser(array $claims): array
+    {
+        $st = $this->db->prepare('SELECT * FROM users WHERE google_sub = :s');
+        $st->execute([':s' => (string)$claims['sub']]);
+        $u = $st->fetch();
+        $p = [
+            ':s' => (string)$claims['sub'],
+            ':e' => (string)$claims['email'],
+            ':n' => isset($claims['name']) ? (function_exists('mb_substr') ? mb_substr((string)$claims['name'], 0, 120, 'UTF-8') : substr((string)$claims['name'], 0, 120)) : null,
+            ':p' => isset($claims['picture']) && preg_match('~^https://~', (string)$claims['picture']) ? (string)$claims['picture'] : null,
+            ':now' => $this->now(),
+        ];
+        if ($u) {
+            $this->db->prepare('UPDATE users SET email = :e, name = :n, picture = :p, last_login_at = :now WHERE google_sub = :s')->execute($p);
+        } else {
+            $this->db->prepare('INSERT INTO users (google_sub, email, name, picture, last_login_at) VALUES (:s, :e, :n, :p, :now)')->execute($p);
+        }
+        $st->execute([':s' => (string)$claims['sub']]);
+        return $st->fetch();
+    }
+
+    /** Invitations are by email; attach them to the account the first time it signs in. */
+    public function claimInvites(int $userId, string $email): void
+    {
+        $st = $this->db->prepare('UPDATE collection_members SET user_id = :u WHERE email = :e AND user_id IS NULL');
+        $st->execute([':u' => $userId, ':e' => $email]);
+    }
+
+    /**
+     * Make sure an allowlisted person owns a collection. The admin claims the
+     * pre-accounts inventory if nobody owns it yet; everyone else gets a new one.
+     */
+    public function ensureOwnCollection(array $user): void
+    {
+        $st = $this->db->prepare("SELECT 1 FROM collection_members WHERE user_id = :u AND role = 'owner' LIMIT 1");
+        $st->execute([':u' => (int)$user['id']]);
+        if ($st->fetchColumn()) {
+            return;
+        }
+        $cid = null;
+        if (self::isAdmin($user['email'])) {
+            $cid = $this->db->query(
+                "SELECT c.id FROM collections c WHERE NOT EXISTS
+                   (SELECT 1 FROM collection_members m WHERE m.collection_id = c.id AND m.role = 'owner')
+                 ORDER BY c.id LIMIT 1"
+            )->fetchColumn();
+            $cid = $cid === false ? null : (int)$cid;
+        }
+        if ($cid === null) {
+            $first = trim(strtok((string)($user['name'] ?: $user['email']), ' @'));
+            $name = ($first !== '' ? $first . '’s' : 'My') . ' LEGO';
+            $this->db->prepare('INSERT INTO collections (name) VALUES (:n)')->execute([':n' => $name]);
+            $cid = (int)$this->db->lastInsertId();
+        }
+        $this->db->prepare(
+            "INSERT INTO collection_members (collection_id, email, user_id, role) VALUES (:c, :e, :u, 'owner')
+             ON CONFLICT(collection_id, email) DO UPDATE SET user_id = excluded.user_id, role = 'owner'"
+        )->execute([':c' => $cid, ':e' => $user['email'], ':u' => (int)$user['id']]);
+    }
+
+    // ------------------------------------------------------------ collections
+
+    public function memberships(int $userId): array
+    {
+        $st = $this->db->prepare(
+            "SELECT c.id, c.name, m.role,
+                    (SELECT COUNT(*) FROM sets s WHERE s.collection_id = c.id) AS set_count
+               FROM collection_members m JOIN collections c ON c.id = m.collection_id
+              WHERE m.user_id = :u
+              ORDER BY (m.role = 'owner') DESC, c.name COLLATE NOCASE"
+        );
+        $st->execute([':u' => $userId]);
+        return array_map(function ($r) {
+            return ['id' => (int)$r['id'], 'name' => $r['name'], 'role' => $r['role'], 'set_count' => (int)$r['set_count']];
+        }, $st->fetchAll());
+    }
+
+    public function role(int $userId, int $collectionId)
+    {
+        $st = $this->db->prepare('SELECT role FROM collection_members WHERE user_id = :u AND collection_id = :c');
+        $st->execute([':u' => $userId, ':c' => $collectionId]);
+        $r = $st->fetchColumn();
+        return $r === false ? null : $r;
+    }
+
+    public function renameCollection(int $id, string $name): void
+    {
+        $this->db->prepare('UPDATE collections SET name = :n WHERE id = :id')->execute([':n' => $name, ':id' => $id]);
+    }
+
+    public function members(int $collectionId): array
+    {
+        $st = $this->db->prepare(
+            "SELECT m.id, m.email, m.role, m.user_id, u.name, u.picture, m.added_at
+               FROM collection_members m LEFT JOIN users u ON u.id = m.user_id
+              WHERE m.collection_id = :c
+              ORDER BY (m.role = 'owner') DESC, m.email COLLATE NOCASE"
+        );
+        $st->execute([':c' => $collectionId]);
+        return array_map(function ($r) {
+            return ['id' => (int)$r['id'], 'email' => $r['email'], 'role' => $r['role'], 'name' => $r['name'],
+                'picture' => $r['picture'], 'pending' => $r['user_id'] === null, 'user_id' => $r['user_id'] !== null ? (int)$r['user_id'] : null];
+        }, $st->fetchAll());
+    }
+
+    /** @return int|null new member id, or null if that email is already a member */
+    public function addMember(int $collectionId, string $email)
+    {
+        $st = $this->db->prepare('SELECT COUNT(*) FROM collection_members WHERE collection_id = :c');
+        $st->execute([':c' => $collectionId]);
+        if ((int)$st->fetchColumn() >= self::MAX_MEMBERS) {
+            throw new RangeException('A collection can be shared with at most ' . self::MAX_MEMBERS . ' people.');
+        }
+        $u = $this->db->prepare('SELECT id FROM users WHERE email = :e ORDER BY id LIMIT 1');
+        $u->execute([':e' => $email]);
+        $uid = $u->fetchColumn();
+        $ins = $this->db->prepare(
+            "INSERT INTO collection_members (collection_id, email, user_id, role) VALUES (:c, :e, :u, 'member')
+             ON CONFLICT(collection_id, email) DO NOTHING"
+        );
+        $ins->execute([':c' => $collectionId, ':e' => $email, ':u' => $uid === false ? null : (int)$uid]);
+        return $ins->rowCount() > 0 ? (int)$this->db->lastInsertId() : null;
+    }
+
+    public function member(int $collectionId, int $memberId)
+    {
+        $st = $this->db->prepare('SELECT * FROM collection_members WHERE id = :id AND collection_id = :c');
+        $st->execute([':id' => $memberId, ':c' => $collectionId]);
+        return $st->fetch() ?: null;
+    }
+
+    public function removeMember(int $memberId): void
+    {
+        $this->db->prepare('DELETE FROM collection_members WHERE id = :id')->execute([':id' => $memberId]);
+    }
+
+    // ------------------------------------------------------------ signed-in sessions
+
+    /** @return array{token:string,csrf:string} */
+    public function createSession(int $userId, ?int $collectionId): array
+    {
+        $token = bin2hex(random_bytes(32));
+        $csrf = bin2hex(random_bytes(24));
+        $this->db->prepare(
+            'INSERT INTO auth_sessions (token_hash, user_id, collection_id, csrf_token, user_agent, expires_at)
+             VALUES (:h, :u, :c, :csrf, :ua, :exp)'
+        )->execute([
+            ':h' => hash('sha256', $token), ':u' => $userId, ':c' => $collectionId, ':csrf' => $csrf,
+            ':ua' => substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 200),
+            ':exp' => gmdate('Y-m-d\TH:i:s.000\Z', time() + BRICKSCAN_SESSION_DAYS * 86400),
+        ]);
+        if (random_int(1, 50) === 1) { // tidy up now and then
+            $this->db->prepare('DELETE FROM auth_sessions WHERE expires_at < :now')->execute([':now' => $this->now()]);
+        }
+        return ['token' => $token, 'csrf' => $csrf];
+    }
+
+    /** The signed-in session for a cookie value, extended while in use; or null. */
+    public function findSession(string $token)
+    {
+        if (!preg_match('/^[0-9a-f]{64}$/', $token)) {
+            return null;
+        }
+        $hash = hash('sha256', $token);
+        $st = $this->db->prepare(
+            'SELECT a.token_hash, a.user_id, a.collection_id, a.csrf_token, a.expires_at, a.last_seen_at,
+                    u.email, u.name, u.picture
+               FROM auth_sessions a JOIN users u ON u.id = a.user_id
+              WHERE a.token_hash = :h'
+        );
+        $st->execute([':h' => $hash]);
+        $row = $st->fetch();
+        if (!$row) {
+            return null;
+        }
+        if (strtotime($row['expires_at']) < time()) {
+            $this->deleteSession($hash);
+            return null;
+        }
+        // Sliding expiry, written at most hourly so ordinary requests stay read-only.
+        if (strtotime($row['last_seen_at']) < time() - 3600) {
+            $this->db->prepare('UPDATE auth_sessions SET last_seen_at = :now, expires_at = :exp WHERE token_hash = :h')
+                ->execute([':now' => $this->now(), ':exp' => gmdate('Y-m-d\TH:i:s.000\Z', time() + BRICKSCAN_SESSION_DAYS * 86400), ':h' => $hash]);
+        }
+        return $row;
+    }
+
+    public function setSessionCollection(string $hash, int $collectionId): void
+    {
+        $this->db->prepare('UPDATE auth_sessions SET collection_id = :c WHERE token_hash = :h')
+            ->execute([':c' => $collectionId, ':h' => $hash]);
+    }
+
+    public function deleteSession(string $hash): void
+    {
+        $this->db->prepare('DELETE FROM auth_sessions WHERE token_hash = :h')->execute([':h' => $hash]);
+    }
+
+    // ------------------------------------------------------------ cookie
+
+    /** The app's folder as a URL path, e.g. "/apps/bricks/", from index.php or api/*.php. */
+    public static function basePath(): string
+    {
+        $dir = str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/')));
+        if (basename($dir) === 'api') {
+            $dir = dirname($dir);
+        }
+        return rtrim($dir, '/') . '/';
+    }
+
+    public static function isHttps(): bool
+    {
+        return (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
+            || (int)($_SERVER['SERVER_PORT'] ?? 0) === 443
+            || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+    }
+
+    public static function setCookie(string $value, int $expires): void
+    {
+        $opts = 'path=' . self::basePath() . '; HttpOnly; SameSite=Lax' . (self::isHttps() ? '; Secure' : '');
+        $exp = $expires > 0 ? '; Expires=' . gmdate('D, d M Y H:i:s \G\M\T', $expires) . '; Max-Age=' . max(0, $expires - time()) : '';
+        // Built by hand: setcookie()'s options array (SameSite) needs PHP 7.3+.
+        header('Set-Cookie: ' . self::COOKIE . '=' . rawurlencode($value) . $exp . '; ' . $opts, false);
+    }
+}

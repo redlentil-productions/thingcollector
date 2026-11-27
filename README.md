@@ -52,4 +52,11 @@ no build step. Works on phone, tablet or laptop. A hosted version will run at
 
 ## License
 
-To be decided.
+Copyright (C) 2026 Thing Collector contributors.
+
+Thing Collector is free software: you can redistribute it and/or modify it under the terms
+of the GNU Affero General Public License as published by the Free Software Foundation,
+either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
+
+In short: self-hosting it for yourself, your family or your team needs nothing extra. If you
+run a modified version that other people use over a network, you must offer them its source.

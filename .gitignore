@@ -12,3 +12,6 @@ data/*.db
 
 # Private planning notes (names people and local paths)
 handoff.md
+
+# Local deploy target (Hostinger account details)
+.hostinger/

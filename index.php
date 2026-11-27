@@ -226,6 +226,9 @@ $me = tc_me($auth, new Accounts(Database::connection()));
               <button class="link" @click="it.fixing = !it.fixing" x-text="kd.words.wrong_match"></button>
             </div>
             <div class="msg" x-show="it.message && it.status!=='found'" x-text="it.message"></div>
+            <div class="actions" x-show="it.match_source==='bookland'">
+              <button class="btn small primary" @click="goToBooks()" x-text="booksCollection() ? 'Open ' + booksCollection().name : 'Start a books collection'"></button>
+            </div>
 
             <div class="owned" x-show="it.status==='found' && it.in_inventory">
               Already in inventory<span x-show="it.owned_qty > 1" x-text="' ×' + it.owned_qty"></span><span x-show="it.owned_location" x-text="' · ' + it.owned_location"></span>.
@@ -243,7 +246,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
               <button class="btn small" @click="retry(it)">Retry</button>
             </div>
 
-            <form class="fix" x-show="it.status==='not_found' || it.fixing" @submit.prevent="kd.has_source ? assign(it) : assign(it, true)">
+            <form class="fix" x-show="(it.status==='not_found' && it.match_source!=='bookland') || it.fixing" @submit.prevent="kd.has_source ? assign(it) : assign(it, true)">
               <template x-if="kd.has_source">
                 <span class="row">
                   <input type="text" inputmode="numeric" x-model="it.fixNum" :placeholder="kd.words.fix_placeholder" :aria-label="kd.words.fix_placeholder">
@@ -382,6 +385,12 @@ $me = tc_me($auth, new Accounts(Database::connection()));
         <button class="btn primary" :disabled="!share.email.trim()">Share</button>
       </form>
       <p class="hint" x-show="me.role==='owner'">Sharing doesn’t send an email. Tell them the address of this page and to sign in with that account.</p>
+    </section>
+
+    <section class="share-card danger-zone" x-show="me.role==='owner'">
+      <h2>Delete this collection</h2>
+      <p class="hint">Removes <b x-text="collectionName()"></b> for good: every card, location and batch in it, and everyone it’s shared with. It can’t be undone. <a href="api/library.php?action=export">Export a CSV</a> first if you might want the list.</p>
+      <button class="btn danger" @click="deleteCollection()">Delete collection…</button>
     </section>
 
     <section class="share-card" x-show="me.kinds.length > 0">

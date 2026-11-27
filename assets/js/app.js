@@ -550,6 +550,32 @@
       },
 
       // ---------------------------------------------------------- drawers
+      booksCollection() {
+        return this.me.collections.find(function (c) { return c.kind === 'books'; }) || null;
+      },
+      async deleteCollection() {
+        var name = this.collectionName();
+        var typed = window.prompt('This deletes \u201c' + name + '\u201d and everything in it, for good.\n\nType its name to confirm:');
+        if (typed === null) return;
+        if (typed.trim() !== name) { this.toast('The name didn\u2019t match, so nothing was deleted.', 'error'); return; }
+        if (this.camera.on) this.stopCamera();
+        try {
+          await apiPost('api/auth.php?action=delete_collection', { confirm_name: typed.trim() });
+          lsSet(ck(LS.session), null); lsSet(ck(LS.location), null);
+          window.location.reload();
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+      /** A book was scanned into another collection: open the books one, or start one. */
+      async goToBooks() {
+        var b = this.booksCollection();
+        if (b) { this.switchCollection(b.id); return; }
+        if (!this.me.kinds.some(function (k) { return k.kind === 'books'; })) { this.toast('Books aren\u2019t offered on this site.', 'error'); return; }
+        if (this.camera.on) this.stopCamera();
+        try {
+          await apiPost('api/auth.php?action=create_collection', { name: 'Books', kind: 'books' });
+          window.location.reload();
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
       async createDrawer() {
         var n = this.newDrawer.name.trim();
         if (!n || !this.newDrawer.kind) return;

@@ -114,6 +114,16 @@ final class Accounts
 
     // ------------------------------------------------------------ collections
 
+    /**
+     * Delete a collection and everything in it: cards, locations, batches and sharing
+     * (the database cascades). Lookup caches are shared facts and stay.
+     */
+    public function deleteCollection(int $collectionId): void
+    {
+        $this->db->exec('PRAGMA foreign_keys = ON');
+        $this->db->prepare('DELETE FROM collections WHERE id = :c')->execute([':c' => $collectionId]);
+    }
+
     public function collectionKind(int $collectionId): string
     {
         $st = $this->db->prepare('SELECT kind FROM collections WHERE id = :c');

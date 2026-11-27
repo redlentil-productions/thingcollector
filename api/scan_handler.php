@@ -41,6 +41,17 @@ try {
         tc_respond(['ok' => true] + tc_staged_out($repo->staged($id), $repo));
     }
 
+    // A 978/979 barcode is always a book. A collection that looks things up some other
+    // way (LEGO) can't use it, so say where it belongs instead of a confusing miss.
+    // Hand-filled collections keep it like any barcode.
+    $def = Kinds::get($repo->kind());
+    if ($c['type'] === 'barcode' && Isbn::isBookland($c['key']) && $def['source'] !== null && $def['source'] !== 'books') {
+        $id = $repo->insertStaged($sessionId, $raw, 'barcode', $c['key'], $source, 'not_found', $qtyIn);
+        $repo->resolveStaged($id, ['status' => 'not_found', 'match_source' => 'bookland',
+            'message' => 'That\'s a book (ISBN ' . Isbn::display($c['key']) . '). Books go in a books collection.']);
+        tc_respond(['ok' => true] + tc_staged_out($repo->staged($id), $repo));
+    }
+
     // De-duplicate within the batch
     $existing = $repo->activeStagedByKey($sessionId, $c['key']);
     if ($existing) {

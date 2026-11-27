@@ -136,6 +136,29 @@ try {
             $acc->renameCollection($ctx['collection_id'], $name);
             tc_respond(['ok' => true]);
 
+        case 'delete_collection':
+            // Owner only, and the page must send the collection's exact name as confirmation.
+            tc_require_method('POST');
+            $ctx = tc_require_auth();
+            $requireOwner($ctx);
+            $in = tc_body();
+            $cid = (int)$ctx['collection_id'];
+            $current = null;
+            foreach ($acc->memberships($ctx['user_id']) as $m) {
+                if ($m['id'] === $cid) {
+                    $current = $m;
+                }
+            }
+            if ($current === null || !is_string($in['confirm_name'] ?? null) || trim($in['confirm_name']) !== $current['name']) {
+                tc_fail('Type the collection\'s name exactly to delete it.', 400);
+            }
+            $acc->deleteCollection($cid);
+            // Never leave someone with nothing to open: a new empty collection, as on first sign-in.
+            if (!$acc->memberships($ctx['user_id'])) {
+                $acc->ensureOwnCollection(['id' => $ctx['user_id'], 'email' => $ctx['email'], 'name' => $ctx['name']]);
+            }
+            tc_respond(['ok' => true]);
+
         case 'create_collection':
             // A new drawer of one of the kinds this install offers. Its creator owns it,
             // and the browser switches to it.

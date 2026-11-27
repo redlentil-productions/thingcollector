@@ -128,6 +128,10 @@ textarea { width: 100%; resize: vertical; }
 .manual-entry { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; }
 .manual-entry input[type=text] { flex: 1 1 160px; width: auto; }
 .manual-entry input[type=number] { width: 90px; }
+.fix .row { display: flex; gap: 6px; }
+.manual-add .row { display: flex; gap: 6px; flex-wrap: wrap; }
+.manual-add input[type=text] { flex: 1 1 140px; width: auto; }
+.manual-add input.year { width: 90px; }
 .actions { margin-top: 6px; }
 
 .commit-bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; align-items: center; justify-content: flex-end; flex-wrap: wrap;
@@ -166,6 +170,7 @@ textarea { width: 100%; resize: vertical; }
 .form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
 .form label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); }
 .form .wide { grid-column: 1 / -1; }
+.form .form-wide { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 /* toasts */
 .toasts { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 20; width: min(92vw, 420px); }

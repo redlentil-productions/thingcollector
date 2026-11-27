@@ -221,7 +221,8 @@ final class InventoryRepository
                     continue;
                 }
                 $qty = (int)$r['qty'];
-                $barcode = $r['input_type'] === 'barcode' ? $r['item_key'] : null;
+                // Only a real barcode is kept (an unreadable capture is staged as type barcode too).
+                $barcode = $r['input_type'] === 'barcode' && ctype_digit((string)$r['item_key']) && Capture::checksumOk((string)$r['item_key']) ? $r['item_key'] : null;
                 // A hand-filled card has no identifier, so it is always a new card.
                 $existing = false;
                 if ($hasId) {
@@ -526,7 +527,7 @@ final class InventoryRepository
     /** @param array<string,mixed> $fields already validated; keys from a fixed list */
     public function updateItem(int $id, array $fields): bool
     {
-        $allowed = ['quantity', 'location_id', 'condition', 'notes', 'title'];
+        $allowed = ['quantity', 'location_id', 'condition', 'notes', 'title', 'creator', 'year'];
         $sets = [];
         $p = [':id' => $id, ':now' => $this->now(), ':c' => $this->cid];
         foreach ($allowed as $f) {

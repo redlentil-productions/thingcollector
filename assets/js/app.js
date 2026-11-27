@@ -11,7 +11,9 @@
     camera: 'tc_camera'
   };
   var CSRF = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
-  var ME = window.TC_ME || { user: {}, collections: [], collection_id: 0, role: 'member' };
+  var ME = window.TC_ME || { user: {}, collections: [], collection_id: 0, role: 'member', kind: null, kinds: [] };
+  /** The drawer's kind: its words, card fields, sorts, conditions and links (see kinds/README.md). */
+  var KD = ME.kind || { kind: 'generic', has_source: false, manual: true, year_min: 1000, words: {}, fields: [], sorts: [], conditions: [], links: [] };
   /** Batches and the last location are remembered per collection. */
   function ck(k) { return k + '_' + ME.collection_id; }
   function signedOut() { window.location.reload(); } // index.php shows the sign-in page
@@ -86,6 +88,9 @@
     return {
       tab: 'scan',
       me: ME,
+      kd: KD,
+      manual: { title: '', creator: '', year: '' },
+      newDrawer: { name: '', kind: (ME.kinds[0] || {}).kind || '' },
       share: { name: '', email: '', members: [] },
       sessionId: null,
       queue: [],
@@ -95,10 +100,10 @@
       commitLocation: '',
       committing: false,
       locations: [],
-      themes: [],
-      totals: { items: 0, copies: 0, pieces: 0, unassigned: 0 },
+      filters: {},
+      totals: { items: 0, copies: 0, unassigned: 0 },
       camera: { on: false, error: '', label: '', count: 0, mirrored: false, flash: false },
-      inv: { items: [], total: 0, offset: 0, hasMore: false, loading: false, q: '', location: 'all', theme: '', sort: 'recent' },
+      inv: { items: [], total: 0, offset: 0, hasMore: false, loading: false, q: '', location: 'all', f: {}, sort: 'recent' },
       detail: null,
       newLoc: { name: '', note: '' },
       editLoc: { id: 0 },
@@ -202,7 +207,7 @@
       },
 
       fromServer(r) {
-        var it = Object.assign({ clientId: ++clientSeq, key: r.item_key, fixing: false, fixNum: '', fixName: '', fixYear: '', needsName: false }, r);
+        var it = Object.assign({ clientId: ++clientSeq, key: r.item_key, fixing: false, fixNum: '', fixName: '', fixCreator: '', fixYear: '', needsName: false }, r);
         // A lookup cut off by a reload is never going to answer: offer a retry instead.
         if (it.status === 'pending') { it.status = 'error'; it.message = 'Lookup was interrupted.'; }
         return it;
@@ -227,7 +232,7 @@
           return;
         }
         var item = { clientId: ++clientSeq, key: key, raw_value: raw, status: 'pending', source: source, qty: qty || 1,
-          title: '', display_id: '', image_url: '', details: {}, fixing: false, fixNum: '', fixName: '', fixYear: '', needsName: false };
+          title: '', display_id: '', image_url: '', details: {}, fixing: false, fixNum: '', fixName: '', fixCreator: '', fixYear: '', needsName: false };
         this.queue.unshift(item);
         this.send(item);
       },
@@ -263,7 +268,7 @@
           else if (m.httpStatus === 409) this.toast(d.error, 'error');
           return;
         }
-        var keep = { clientId: item.clientId, fixing: false, fixNum: '', fixName: '', fixYear: '', needsName: false };
+        var keep = { clientId: item.clientId, fixing: false, fixNum: '', fixName: '', fixCreator: '', fixYear: '', needsName: false };
         Object.assign(item, d, keep, { key: d.item_key || item.key });
         if (d.status === 'found') this.flashCamera();
       },
@@ -309,19 +314,19 @@
 
       async assign(it, withName) {
         var body = { item_id: it.item_id, identifier: it.fixNum };
-        if (withName) { body.name = it.fixName; body.year = it.fixYear ? parseInt(it.fixYear, 10) : null; }
+        if (withName) { body.name = it.fixName; body.creator = it.fixCreator; body.year = it.fixYear ? parseInt(it.fixYear, 10) : null; }
         try {
           var d = await apiPost('api/session.php?action=assign', body);
           if (d.merged_into) {
             this.queue = this.queue.filter(function (q) { return q !== it; });
             var target = this.queue.find(function (q) { return q.item_id === d.merged_into; });
             if (target) Object.assign(target, d, { clientId: target.clientId, key: target.key });
-            this.toast('That set is already in this batch, so the two were combined. Use + if it’s a second box.');
+            this.toast(this.kd.words.merged);
             return;
           }
-          var keep = { clientId: it.clientId, key: it.key, fixNum: it.fixNum, fixName: it.fixName, fixYear: it.fixYear };
+          var keep = { clientId: it.clientId, key: it.key, fixNum: it.fixNum, fixName: it.fixName, fixCreator: it.fixCreator, fixYear: it.fixYear };
           Object.assign(it, d, keep, { needsName: !!d.needs_name, fixing: !!d.needs_name });
-          if (d.status === 'found' && it.input_type === 'barcode') this.toast('Got it. That barcode will be recognised next time.');
+          if (d.status === 'found' && d.identifier && it.input_type === 'barcode') this.toast('Got it. That barcode will be recognised next time.');
         } catch (e) { this.toast(e.message, 'error'); }
       },
 
@@ -363,7 +368,7 @@
         var out = [];
         if (c.found) out.push(c.found + ' found');
         if (c.pending) out.push(c.pending + ' looking up');
-        if (c.not_found) out.push(c.not_found + ' need a set number');
+        if (c.not_found) out.push(c.not_found + ' ' + this.kd.words.needs_identifier);
         if (c.error) out.push(c.error + ' failed');
         return out.join(' · ');
       },
@@ -384,7 +389,8 @@
         var p = this.importParsed();
         if (!p.length) return '';
         var copies = p.reduce(function (a, b) { return a + b.qty; }, 0);
-        return p.length + ' sets' + (copies !== p.length ? ' (' + copies + ' boxes)' : '');
+        var w = this.kd.words;
+        return p.length + ' ' + (p.length === 1 ? w.one : w.many) + (copies !== p.length ? ' (' + copies + ' ' + w.copies + ')' : '');
       },
       loadImportFile(ev) {
         var f = ev.target.files && ev.target.files[0];
@@ -402,7 +408,7 @@
           self.capture(x.raw, 'import', Math.min(99, x.qty));
           if (self.queue.length > before) added++;
         });
-        this.toast('Looking up ' + added + ' set' + (added === 1 ? '' : 's') + '…');
+        this.toast('Looking up ' + added + ' ' + (added === 1 ? this.kd.words.one : this.kd.words.many) + '…');
         this.importText = ''; this.importOpen = false;
       },
 
@@ -422,7 +428,7 @@
           lsSet(LS.camera, JSON.stringify(info.pref));
         } catch (e) {
           this.camera.on = false;
-          this.camera.error = (e && e.name === 'NotAllowedError') ? 'Camera permission was denied. Allow it in your browser settings, or type set numbers below.'
+          this.camera.error = (e && e.name === 'NotAllowedError') ? this.kd.words.camera_denied
             : (e && e.message) ? e.message : 'Couldn’t start the camera.';
         }
       },
@@ -451,7 +457,7 @@
       async refreshMeta() {
         try {
           var d = await apiGet('api/library.php?action=locations');
-          this.locations = d.locations; this.themes = d.themes; this.totals = d.totals;
+          this.locations = d.locations; this.filters = d.filters || {}; this.totals = d.totals;
           if (this.commitLocation && !this.locations.some(function (l) { return String(l.id) === this.commitLocation; }, this)) this.commitLocation = '';
         } catch (e) { this.toast(e.message, 'error'); }
       },
@@ -462,7 +468,7 @@
       async loadItems(more) {
         var my = ++listRequest;
         var off = more ? this.inv.offset + this.inv.items.length : 0;
-        var qs = 'action=items&location=' + encodeURIComponent(this.inv.location) + '&theme=' + encodeURIComponent(this.inv.theme)
+        var qs = 'action=items&location=' + encodeURIComponent(this.inv.location) + this.filterQuery()
           + '&q=' + encodeURIComponent(this.inv.q) + '&sort=' + encodeURIComponent(this.inv.sort) + '&offset=' + off;
         this.inv.loading = true;
         try {
@@ -475,25 +481,82 @@
         finally { if (my === listRequest) this.inv.loading = false; }
       },
       openItem(s) {
-        this.detail = Object.assign({}, s, { edit: { quantity: s.quantity, location_id: s.location_id ? String(s.location_id) : '', condition: s.condition || '', notes: s.notes || '' } });
+        this.detail = Object.assign({}, s, { edit: { quantity: s.quantity, location_id: s.location_id ? String(s.location_id) : '', condition: s.condition || '', notes: s.notes || '',
+          title: s.title || '', creator: s.creator || '', year: s.year || '' } });
       },
       async saveItem() {
         var d = this.detail; if (!d) return;
         try {
-          var r = await apiPost('api/library.php?action=update_item', { item_id: d.id, quantity: d.edit.quantity,
-            location_id: d.edit.location_id ? parseInt(d.edit.location_id, 10) : null, condition: d.edit.condition, notes: d.edit.notes });
+          var body = { item_id: d.id, quantity: d.edit.quantity,
+            location_id: d.edit.location_id ? parseInt(d.edit.location_id, 10) : null, condition: d.edit.condition, notes: d.edit.notes };
+          // Hand-filled cards can be renamed; looked-up ones keep what the lookup said.
+          if (this.kd.manual && !d.identifier) { body.title = d.edit.title; body.creator = d.edit.creator; body.year = d.edit.year ? parseInt(d.edit.year, 10) : null; }
+          var r = await apiPost('api/library.php?action=update_item', body);
           var i = this.inv.items.findIndex(function (s) { return s.id === d.id; });
           if (i >= 0) this.inv.items.splice(i, 1, r.item);
           this.detail = null; this.toast('Saved.', 'ok'); this.refreshMeta();
         } catch (e) { this.toast(e.message, 'error'); }
       },
       async deleteCatalogItem(d) {
-        if (!confirm('Remove ' + d.display_id + ' ' + d.title + ' from the inventory?')) return;
+        if (!confirm('Remove ' + [d.display_id, d.title].filter(Boolean).join(' ') + ' from the inventory?')) return;
         try {
           await apiPost('api/library.php?action=delete_item', { item_id: d.id });
           this.inv.items = this.inv.items.filter(function (s) { return s.id !== d.id; });
           this.inv.total = Math.max(0, this.inv.total - 1);
           this.detail = null; this.refreshMeta();
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+
+      // ---------------------------------------------------------- the kind's fields
+      filterQuery() {
+        var f = this.inv.f, out = '';
+        Object.keys(f).forEach(function (k) { if (f[k]) out += '&f[' + encodeURIComponent(k) + ']=' + encodeURIComponent(f[k]); });
+        return out;
+      },
+      kindFields(flag) { return this.kd.fields.filter(function (f) { return !flag || f[flag]; }); },
+      /** "Star Wars › Microfighters": the fields marked as a path, in order. */
+      pathText(x) {
+        var d = x.details || {};
+        return this.kindFields('path').map(function (f) { return d[f.key]; }).filter(Boolean).join(' › ');
+      },
+      /** "625 pcs" / "625 pieces" for each field with a unit. */
+      unitTexts(x, short) {
+        var d = x.details || {};
+        return this.kindFields('unit').filter(function (f) { return d[f.key]; }).map(function (f) {
+          return Number(d[f.key]).toLocaleString() + ' ' + (short && f.unit_short ? f.unit_short : f.unit);
+        });
+      },
+      cardText(x) {
+        var d = x.details || {};
+        var parts = this.kindFields('card').map(function (f) { return d[f.key]; });
+        if (this.kd.words.creator) parts.unshift(x.creator);
+        return parts.filter(Boolean).join(' · ');
+      },
+      linkUrl(l, x) {
+        return l.url.replace('{identifier}', encodeURIComponent(x.identifier || '')).replace('{display_id}', encodeURIComponent(x.display_id || ''));
+      },
+      countText(n) { return n.toLocaleString() + ' ' + (n === 1 ? this.kd.words.one : this.kd.words.many); },
+
+      // ---------------------------------------------------------- cards typed in by hand
+      async addManual() {
+        var m = this.manual;
+        if (!m.title.trim() || !this.sessionId) return;
+        try {
+          var d = await apiPost('api/session.php?action=add_manual', { session_id: this.sessionId, title: m.title.trim(),
+            creator: m.creator.trim(), year: m.year ? parseInt(m.year, 10) : null, qty: 1 });
+          this.queue.unshift(this.fromServer(d));
+          this.manual = { title: '', creator: '', year: '' };
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+
+      // ---------------------------------------------------------- drawers
+      async createDrawer() {
+        var n = this.newDrawer.name.trim();
+        if (!n || !this.newDrawer.kind) return;
+        if (this.camera.on) this.stopCamera();
+        try {
+          await apiPost('api/auth.php?action=create_collection', { name: n, kind: this.newDrawer.kind });
+          window.location.reload();
         } catch (e) { this.toast(e.message, 'error'); }
       },
 
@@ -511,7 +574,7 @@
         } catch (e) { this.toast(e.message, 'error'); }
       },
       async deleteLocation(l) {
-        if (!confirm('Delete “' + l.name + '”? Its ' + l.item_count + ' set(s) stay in the inventory with no location.')) return;
+        if (!confirm('Delete “' + l.name + '”? Its ' + l.item_count + ' ' + (l.item_count === 1 ? this.kd.words.one : this.kd.words.many) + ' stay in the inventory with no location.')) return;
         try {
           await apiPost('api/library.php?action=delete_location', { location_id: l.id });
           if (String(l.id) === this.commitLocation) this.commitLocation = '';

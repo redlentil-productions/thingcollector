@@ -49,7 +49,7 @@ if ($auth === null || $auth['collection_id'] === null) {
   <div class="signin-card">
     <span class="logo big" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
     <h1>Thing Collector</h1>
-    <p>A card catalog for everything you collect. For now it catalogs LEGO sets: scan a box and the details fill in.</p>
+    <p>A card catalog for everything you collect. Scan a barcode and the details fill in, or fill in a card by hand.</p>
     <?php if ($problem !== '') : ?><p class="err"><?= h($problem) ?></p><?php endif; ?>
     <?php if ($clientId === '') : ?>
       <p class="err">Sign-in isn’t set up yet. Add a Google client ID and your email address to <code>config.php</code>; the README explains how.</p>
@@ -130,9 +130,11 @@ $me = tc_me($auth, new Accounts(Database::connection()));
     </div>
   </header>
   <div class="totals" x-show="totals.items > 0">
-    <span><b x-text="totals.items.toLocaleString()"></b> sets</span>
-    <span x-show="totals.copies !== totals.items"><b x-text="totals.copies.toLocaleString()"></b> boxes</span>
-    <span><b x-text="totals.pieces.toLocaleString()"></b> pieces</span>
+    <span><b x-text="totals.items.toLocaleString()"></b> <span x-text="totals.items === 1 ? kd.words.one : kd.words.many"></span></span>
+    <span x-show="totals.copies !== totals.items"><b x-text="totals.copies.toLocaleString()"></b> <span x-text="kd.words.copies"></span></span>
+    <template x-for="f in kindFields('total')" :key="f.key">
+      <span><b x-text="(totals[f.key] || 0).toLocaleString()"></b> <span x-text="f.total"></span></span>
+    </template>
   </div>
 
   <nav class="tabs" role="tablist">
@@ -150,7 +152,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
         <video id="bs-video" playsinline muted></video>
         <div class="reticle" x-show="camera.on"><span></span></div>
         <div class="cam-off" x-show="!camera.on">
-          <p x-show="!camera.error">Point the camera at the barcode on the bottom or side of the box.</p>
+          <p x-show="!camera.error" x-text="kd.words.scan_hint"></p>
           <p class="err" x-show="camera.error" x-text="camera.error"></p>
           <button class="btn primary" @click="startCamera()">Start camera</button>
         </div>
@@ -164,17 +166,27 @@ $me = tc_me($auth, new Accounts(Database::connection()));
     </section>
 
     <section class="manual">
-      <form @submit.prevent="submitTyped()" class="row">
+      <form @submit.prevent="submitTyped()" class="row" x-show="kd.has_source">
         <input type="text" inputmode="numeric" autocomplete="off" x-model="typed"
-               placeholder="Type a set number (e.g. 6086) or barcode" aria-label="Set number or barcode">
+               :placeholder="kd.words.type_placeholder" :aria-label="kd.words.type_label">
         <button class="btn primary" :disabled="!typed.trim()">Add</button>
       </form>
-      <p class="hint">Older boxes without barcodes: type the set number printed on the box or instructions.</p>
+      <p class="hint" x-show="kd.has_source && kd.words.type_hint" x-text="kd.words.type_hint"></p>
 
-      <details class="import" :open="importOpen" @toggle="importOpen = $event.target.open">
-        <summary>Paste or upload a list of set numbers</summary>
-        <p class="hint">One set per line. Anything after the number is ignored, and a number listed twice counts as two copies.</p>
-        <textarea rows="6" x-model="importText" placeholder="31159  Wild Animals: Surprising Spider&#10;76323&#10;10325-1"></textarea>
+      <form class="manual-add" x-show="kd.manual" @submit.prevent="addManual()">
+        <p class="hint" x-text="kd.words.manual_hint"></p>
+        <div class="row">
+          <input type="text" x-model="manual.title" maxlength="200" :placeholder="kd.words.title" :aria-label="kd.words.title">
+          <input type="text" x-show="kd.words.creator" x-model="manual.creator" maxlength="200" :placeholder="kd.words.creator" :aria-label="kd.words.creator">
+          <input type="number" x-model="manual.year" :min="kd.year_min" max="2100" placeholder="Year" aria-label="Year" class="year">
+          <button class="btn primary" :disabled="!manual.title.trim()">Add</button>
+        </div>
+      </form>
+
+      <details class="import" x-show="kd.words.import" :open="importOpen" @toggle="importOpen = $event.target.open">
+        <summary x-text="kd.words.import"></summary>
+        <p class="hint" x-text="kd.words.import_hint"></p>
+        <textarea rows="6" x-model="importText" :placeholder="kd.words.import_example"></textarea>
         <div class="row">
           <label class="btn file">Choose file…<input type="file" accept=".txt,.csv,text/plain,text/csv" @change="loadImportFile($event)"></label>
           <span class="hint" x-text="importSummary()"></span>
@@ -188,7 +200,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
         <h2>This batch</h2>
         <span class="hint" x-text="batchSummary()"></span>
       </div>
-      <p class="empty" x-show="queue.length === 0">Nothing scanned yet. Scanned sets wait here until you add them to the inventory, so mistakes are easy to undo.</p>
+      <p class="empty" x-show="queue.length === 0" x-text="kd.words.empty_batch"></p>
 
       <template x-for="it in queue" :key="it.clientId">
         <article class="item" :class="'st-' + it.status">
@@ -198,19 +210,20 @@ $me = tc_me($auth, new Accounts(Database::connection()));
           </div>
           <div class="body">
             <div class="line1">
-              <span class="num" x-text="it.display_id || it.raw_value"></span>
+              <span class="num" x-text="it.display_id || (it.input_type === 'barcode' || it.status !== 'found' ? it.raw_value : '')"></span>
               <span class="status" x-text="statusLabel(it)"></span>
               <button class="x" title="Remove from batch" @click="removeItem(it)">×</button>
             </div>
             <div class="name" x-text="it.title || (it.status==='pending' ? 'Looking up…' : '')"></div>
             <div class="meta" x-show="it.status==='found'">
-              <span x-text="[it.details.theme, it.details.subtheme].filter(Boolean).join(' › ')"></span>
+              <span x-show="kd.words.creator && it.creator" x-text="it.creator"></span>
+              <span x-text="pathText(it)"></span>
               <span x-show="it.year" x-text="it.year"></span>
-              <span x-show="it.details.num_parts" x-text="(it.details.num_parts||0).toLocaleString() + ' pcs'"></span>
+              <template x-for="u in unitTexts(it, true)"><span x-text="u"></span></template>
             </div>
             <div class="via" x-show="it.match_source==='upcitemdb' && it.upc_title">
               Matched from listing “<span x-text="it.upc_title"></span>”.
-              <button class="link" @click="it.fixing = !it.fixing">Wrong set?</button>
+              <button class="link" @click="it.fixing = !it.fixing" x-text="kd.words.wrong_match"></button>
             </div>
             <div class="msg" x-show="it.message && it.status!=='found'" x-text="it.message"></div>
 
@@ -230,14 +243,19 @@ $me = tc_me($auth, new Accounts(Database::connection()));
               <button class="btn small" @click="retry(it)">Retry</button>
             </div>
 
-            <form class="fix" x-show="it.status==='not_found' || it.fixing" @submit.prevent="assign(it)">
-              <input type="text" inputmode="numeric" x-model="it.fixNum" placeholder="Set number" aria-label="Set number">
-              <button class="btn small primary" :disabled="!it.fixNum">Look up</button>
-              <template x-if="it.needsName">
+            <form class="fix" x-show="it.status==='not_found' || it.fixing" @submit.prevent="kd.has_source ? assign(it) : assign(it, true)">
+              <template x-if="kd.has_source">
+                <span class="row">
+                  <input type="text" inputmode="numeric" x-model="it.fixNum" :placeholder="kd.words.fix_placeholder" :aria-label="kd.words.fix_placeholder">
+                  <button class="btn small primary" :disabled="!it.fixNum">Look up</button>
+                </span>
+              </template>
+              <template x-if="it.needsName || !kd.has_source">
                 <div class="manual-entry">
-                  <input type="text" x-model="it.fixName" placeholder="Set name" aria-label="Set name">
-                  <input type="number" x-model="it.fixYear" placeholder="Year" min="1949" max="2100" aria-label="Year">
-                  <button type="button" class="btn small" :disabled="!it.fixName" @click="assign(it, true)">Add anyway</button>
+                  <input type="text" x-model="it.fixName" :placeholder="kd.words.name_placeholder" :aria-label="kd.words.name_placeholder">
+                  <input type="text" x-show="kd.words.creator" x-model="it.fixCreator" :placeholder="kd.words.creator" :aria-label="kd.words.creator">
+                  <input type="number" x-model="it.fixYear" placeholder="Year" :min="kd.year_min" max="2100" aria-label="Year">
+                  <button type="button" class="btn small" :disabled="!it.fixName" @click="assign(it, true)" x-text="kd.has_source ? 'Add anyway' : 'Add'"></button>
                 </div>
               </template>
             </form>
@@ -262,28 +280,25 @@ $me = tc_me($auth, new Accounts(Database::connection()));
   <!-- ============================== INVENTORY ============================== -->
   <main x-show="tab==='inventory'" class="panel inventory">
     <div class="filters">
-      <input type="search" placeholder="Search name, number, theme, notes" x-model="inv.q" @input="searchSoon()">
-      <select x-model="inv.location" @change="loadItems()">
+      <input type="search" :placeholder="kd.words.search" x-model="inv.q" @input="searchSoon()">
+      <select x-model="inv.location" @change="loadItems()" aria-label="Location">
         <option value="all">All locations</option>
         <option value="none">No location</option>
         <template x-for="l in locations" :key="l.id"><option :value="String(l.id)" x-text="l.name + ' (' + l.item_count + ')'"></option></template>
       </select>
-      <select x-model="inv.theme" @change="loadItems()">
-        <option value="">All themes</option>
-        <template x-for="t in themes" :key="t.theme"><option :value="t.theme" x-text="t.theme + ' (' + t.item_count + ')'"></option></template>
-      </select>
-      <select x-model="inv.sort" @change="loadItems()">
-        <option value="recent">Recently added</option>
-        <option value="number">Set number</option>
-        <option value="name">Name</option>
-        <option value="theme">Theme</option>
-        <option value="year">Year (newest)</option>
-        <option value="pieces">Pieces (most)</option>
+      <template x-for="f in kindFields('filter')" :key="f.key">
+        <select x-model="inv.f[f.key]" @change="loadItems()" :aria-label="f.label">
+          <option value="" x-text="f.filter_all"></option>
+          <template x-for="v in (filters[f.key] || [])" :key="v.value"><option :value="v.value" x-text="v.value + ' (' + v.item_count + ')'"></option></template>
+        </select>
+      </template>
+      <select x-model="inv.sort" @change="loadItems()" aria-label="Sort">
+        <template x-for="s in kd.sorts" :key="s.value"><option :value="s.value" x-text="s.label"></option></template>
       </select>
       <a class="btn" href="api/library.php?action=export">Export CSV</a>
     </div>
-    <p class="hint" x-text="inv.total === 1 ? '1 set' : (inv.total.toLocaleString() + ' sets')"></p>
-    <p class="empty" x-show="!inv.loading && inv.items.length === 0">No sets here yet.</p>
+    <p class="hint" x-text="countText(inv.total)"></p>
+    <p class="empty" x-show="!inv.loading && inv.items.length === 0" x-text="'No ' + kd.words.many + ' here yet.'"></p>
 
     <div class="grid">
       <template x-for="s in inv.items" :key="s.id">
@@ -291,7 +306,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
           <div class="img"><img x-show="s.image_url" :src="s.image_url" alt="" loading="lazy"></div>
           <div class="num"><span x-text="s.display_id"></span><span class="q" x-show="s.quantity != 1" x-text="'×' + s.quantity"></span></div>
           <div class="name" x-text="s.title"></div>
-          <div class="meta"><span x-text="s.details.theme || ''"></span><span x-show="s.year" x-text="s.year"></span></div>
+          <div class="meta"><span x-text="cardText(s)"></span><span x-show="s.year" x-text="s.year"></span></div>
           <div class="loc" x-show="s.location" x-text="s.location"></div>
         </button>
       </template>
@@ -301,7 +316,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
 
   <!-- ============================== LOCATIONS ============================== -->
   <main x-show="tab==='locations'" class="panel locations">
-    <p class="hint">Locations group sets by room, bin, shelf or person, e.g. “Elliott’s room” or “Basement bin 3”.</p>
+    <p class="hint" x-text="kd.words.location_hint"></p>
     <form class="row" @submit.prevent="createLocation()">
       <input type="text" x-model="newLoc.name" maxlength="60" placeholder="New location name">
       <input type="text" x-model="newLoc.note" maxlength="120" placeholder="Note (optional)">
@@ -313,7 +328,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
           <template x-if="editLoc.id !== l.id">
             <div class="row">
               <div class="grow"><b x-text="l.name"></b> <span class="hint" x-text="l.note || ''"></span></div>
-              <span class="hint" x-text="l.item_count + (l.item_count == 1 ? ' set' : ' sets')"></span>
+              <span class="hint" x-text="countText(l.item_count)"></span>
               <button class="btn small" @click="viewLocation(l)">View</button>
               <button class="btn small" @click="editLoc = { id: l.id, name: l.name, note: l.note || '' }">Rename</button>
               <button class="btn small danger" @click="deleteLocation(l)">Delete</button>
@@ -330,7 +345,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
         </li>
       </template>
     </ul>
-    <p class="hint" x-show="totals.unassigned > 0" x-text="totals.unassigned + ' set(s) have no location.'"></p>
+    <p class="hint" x-show="totals.unassigned > 0" x-text="countText(totals.unassigned) + (totals.unassigned === 1 ? ' has' : ' have') + ' no location.'"></p>
   </main>
 
   <!-- ============================== SHARING ============================== -->
@@ -346,7 +361,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
 
     <section class="share-card">
       <h2>Who can use this collection</h2>
-      <p class="hint">Everyone listed can scan, edit and remove sets. They sign in with the Google account for that email address.</p>
+      <p class="hint" x-text="kd.words.share_hint"></p>
       <ul class="members">
         <template x-for="m in share.members" :key="m.id">
           <li class="row">
@@ -368,27 +383,45 @@ $me = tc_me($auth, new Accounts(Database::connection()));
       </form>
       <p class="hint" x-show="me.role==='owner'">Sharing doesn’t send an email. Tell them the address of this page and to sign in with that account.</p>
     </section>
+
+    <section class="share-card" x-show="me.kinds.length > 0">
+      <h2>Start another collection</h2>
+      <p class="hint">Each collection holds one kind of thing. Switch between them with the menu at the top.</p>
+      <form class="row" @submit.prevent="createDrawer()">
+        <input type="text" x-model="newDrawer.name" maxlength="60" placeholder="Name, e.g. Board games" aria-label="New collection name">
+        <select x-model="newDrawer.kind" aria-label="Kind of thing">
+          <template x-for="k in me.kinds" :key="k.kind"><option :value="k.kind" x-text="k.name"></option></template>
+        </select>
+        <button class="btn primary" :disabled="!newDrawer.name.trim()">Create</button>
+      </form>
+    </section>
   </main>
 
-  <!-- ============================== SET DETAIL ============================== -->
+  <!-- ============================== ITEM DETAIL ============================== -->
   <div class="sheet-backdrop" x-show="detail" x-transition.opacity @click.self="detail = null" @keydown.escape.window="detail = null">
     <div class="sheet" x-show="detail" role="dialog" aria-modal="true">
       <template x-if="detail">
         <div>
           <button class="x close" @click="detail = null" aria-label="Close">×</button>
           <div class="sheet-img"><img x-show="detail.image_url" :src="detail.image_url" alt=""></div>
-          <h2><span class="num" x-text="detail.display_id"></span> <span x-text="detail.title"></span></h2>
+          <h2><span class="num" x-show="detail.display_id" x-text="detail.display_id"></span> <span x-text="detail.title"></span></h2>
           <p class="meta">
-            <span x-text="[detail.details.theme, detail.details.subtheme].filter(Boolean).join(' › ')"></span>
+            <span x-show="kd.words.creator && detail.creator" x-text="detail.creator"></span>
+            <span x-text="pathText(detail)"></span>
             <span x-show="detail.year" x-text="detail.year"></span>
-            <span x-show="detail.details.num_parts" x-text="(detail.details.num_parts||0).toLocaleString() + ' pieces'"></span>
+            <template x-for="u in unitTexts(detail, false)"><span x-text="u"></span></template>
           </p>
-          <p class="links">
-            <a :href="'https://rebrickable.com/sets/' + encodeURIComponent(detail.identifier) + '/'" target="_blank" rel="noopener">Rebrickable</a>
-            <a :href="'https://brickset.com/sets/' + encodeURIComponent(detail.identifier)" target="_blank" rel="noopener">Brickset</a>
-            <a :href="'https://www.lego.com/en-us/service/building-instructions/' + encodeURIComponent(detail.display_id)" target="_blank" rel="noopener">Instructions</a>
+          <p class="links" x-show="detail.identifier && kd.links.length">
+            <template x-for="l in kd.links" :key="l.label"><a :href="linkUrl(l, detail)" target="_blank" rel="noopener" x-text="l.label"></a></template>
           </p>
           <div class="form">
+            <template x-if="kd.manual && !detail.identifier">
+              <div class="form-wide">
+                <label class="wide"><span x-text="kd.words.title"></span> <input type="text" maxlength="200" x-model="detail.edit.title"></label>
+                <label x-show="kd.words.creator"><span x-text="kd.words.creator"></span> <input type="text" maxlength="200" x-model="detail.edit.creator"></label>
+                <label>Year <input type="number" :min="kd.year_min" max="2100" x-model="detail.edit.year"></label>
+              </div>
+            </template>
             <label>Quantity <input type="number" min="0" max="999" x-model.number="detail.edit.quantity"></label>
             <label>Location
               <select x-model="detail.edit.location_id">
@@ -398,12 +431,8 @@ $me = tc_me($auth, new Accounts(Database::connection()));
             </label>
             <label>Condition
               <select x-model="detail.edit.condition">
-                <option value="">—</option>
-                <option value="sealed">Sealed / new in box</option>
-                <option value="built">Built</option>
-                <option value="in_bin">Taken apart, all together</option>
-                <option value="partial">Partly complete</option>
-                <option value="missing">Can’t find it</option>
+                <option value="" x-text="(kd.conditions[0] || {}).label || '—'"></option>
+                <template x-for="c in kd.conditions.filter(function (c) { return c.value !== ''; })" :key="c.value"><option :value="c.value" x-text="c.label" :selected="c.value === detail.edit.condition"></option></template>
               </select>
             </label>
             <label class="wide">Notes <textarea rows="3" maxlength="1000" x-model="detail.edit.notes"></textarea></label>

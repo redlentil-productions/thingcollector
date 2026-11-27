@@ -91,6 +91,19 @@ try {
                 }
                 $f['title'] = $n;
             }
+            // Hand-filled cards only: a looked-up card keeps what the lookup said.
+            $handFilled = Kinds::get($current['kind'])['manual'] && ($current['identifier'] ?? null) === null;
+            if (array_key_exists('creator', $in) && $handFilled) {
+                $n = tc_text($in['creator'], 200);
+                $f['creator'] = $n !== '' ? $n : null;
+            }
+            if (array_key_exists('year', $in) && $handFilled) {
+                $y = $in['year'] === null || $in['year'] === '' ? null : (int)$in['year'];
+                if ($y !== null && ($y < Kinds::get($current['kind'])['year_min'] || $y > 2100)) {
+                    tc_fail('That year doesn\'t look right.', 400);
+                }
+                $f['year'] = $y;
+            }
             $repo->updateItem($id, $f);
             tc_respond(['ok' => true, 'item' => tc_catalog_out($repo->getItem($id))]);
 

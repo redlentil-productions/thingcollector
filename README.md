@@ -14,7 +14,7 @@ no build step. Works on phone, tablet or laptop. A hosted version will run at
 
 ## Requirements
 
-- PHP 7.4+ with `pdo_sqlite`, `curl`, `json`, `openssl`
+- PHP 8.1+ with `pdo_sqlite`, `curl`, `json`, `openssl`
 - Apache or LiteSpeed honouring `.htaccess` (for production)
 - HTTPS, because phones only allow camera access on secure pages (`localhost` is fine for testing)
 

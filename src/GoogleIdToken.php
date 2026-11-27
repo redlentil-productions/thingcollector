@@ -26,7 +26,7 @@ final class GoogleIdToken
      */
     public function verify(string $jwt): array
     {
-        if (BRICKSCAN_GOOGLE_CLIENT_ID === '') {
+        if (TC_GOOGLE_CLIENT_ID === '') {
             throw new AuthException('Sign-in isn\'t set up yet: add a Google client ID to config.php.');
         }
         if (!function_exists('openssl_verify')) {
@@ -65,7 +65,7 @@ final class GoogleIdToken
             throw new AuthException('Sign-in token wasn\'t issued by Google.');
         }
         $aud = $claims['aud'] ?? '';
-        if (is_array($aud) ? !in_array(BRICKSCAN_GOOGLE_CLIENT_ID, $aud, true) : $aud !== BRICKSCAN_GOOGLE_CLIENT_ID) {
+        if (is_array($aud) ? !in_array(TC_GOOGLE_CLIENT_ID, $aud, true) : $aud !== TC_GOOGLE_CLIENT_ID) {
             throw new AuthException('Sign-in token was issued for a different app.');
         }
         $now = time();
@@ -98,7 +98,7 @@ final class GoogleIdToken
             }
         }
         try {
-            $res = HttpClient::get(BRICKSCAN_GOOGLE_CERTS_URL);
+            $res = HttpClient::get(TC_GOOGLE_CERTS_URL);
         } catch (UpstreamException $e) {
             throw new AuthException('Couldn\'t reach Google to check the sign-in. Try again.');
         }

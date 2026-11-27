@@ -2,7 +2,7 @@
 require __DIR__ . '/api/bootstrap.php';
 
 /** ?v=<file modified time> so an upload always reaches visitors. */
-function brickscan_asset(string $path): string
+function tc_asset(string $path): string
 {
     $full = __DIR__ . '/' . $path;
     $v = is_file($full) ? filemtime($full) : 0;
@@ -21,7 +21,7 @@ header('Referrer-Policy: same-origin');
 $auth = null;
 $problem = '';
 try {
-    $auth = brickscan_load_auth();
+    $auth = tc_load_auth();
 } catch (Throwable $e) {
     error_log('[BrickScanner] ' . $e->getMessage());
     $problem = 'The database couldn\'t be opened. Check that the data folder is writable.';
@@ -32,7 +32,7 @@ if ($auth === null || $auth['collection_id'] === null) {
     if ($auth !== null) {
         $problem = 'You don\'t have access to any collection right now. Ask its owner to share it with ' . $auth['email'] . '.';
     }
-    $clientId = BRICKSCAN_GOOGLE_CLIENT_ID;
+    $clientId = TC_GOOGLE_CLIENT_ID;
     ?><!DOCTYPE html>
 <html lang="en">
 <head>
@@ -41,7 +41,7 @@ if ($auth === null || $auth['collection_id'] === null) {
 <meta name="theme-color" content="#c8102e">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Sign in · BrickScanner</title>
-<link rel="stylesheet" href="<?= brickscan_asset('assets/css/app.css') ?>">
+<link rel="stylesheet" href="<?= tc_asset('assets/css/app.css') ?>">
 <?php if ($clientId !== '') : ?><script src="https://accounts.google.com/gsi/client" async></script><?php endif; ?>
 </head>
 <body>
@@ -54,19 +54,19 @@ if ($auth === null || $auth['collection_id'] === null) {
     <?php if ($clientId === '') : ?>
       <p class="err">Sign-in isn’t set up yet. Add a Google client ID and your email address to <code>config.php</code>; the README explains how.</p>
     <?php else : ?>
-      <div id="g_id_onload" data-client_id="<?= h($clientId) ?>" data-callback="brickscanSignedIn"
+      <div id="g_id_onload" data-client_id="<?= h($clientId) ?>" data-callback="tcSignedIn"
            data-auto_prompt="false" data-context="signin" data-ux_mode="popup"></div>
       <div class="g_id_signin" data-type="standard" data-theme="outline" data-size="large"
            data-text="signin_with" data-shape="pill" data-logo_alignment="left"></div>
       <p class="err" id="signin-error" hidden></p>
       <?php if ($auth !== null) : ?>
-        <p><button class="link" onclick="brickscanSignOut()">Sign out of <?= h($auth['email']) ?></button></p>
+        <p><button class="link" onclick="tcSignOut()">Sign out of <?= h($auth['email']) ?></button></p>
       <?php endif; ?>
     <?php endif; ?>
   </div>
 </main>
 <script>
-function brickscanSignedIn(resp) {
+function tcSignedIn(resp) {
   var box = document.getElementById('signin-error');
   box.hidden = true;
   fetch('api/auth.php?action=google', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -79,7 +79,7 @@ function brickscanSignedIn(resp) {
     .catch(function () { box.textContent = 'Can’t reach the server.'; box.hidden = false; });
 }
 <?php if ($auth !== null) : ?>
-function brickscanSignOut() {
+function tcSignOut() {
   fetch('api/auth.php?action=logout', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': <?= json_encode($auth['csrf']) ?> }, body: '{}' })
     .then(function () { window.location.reload(); });
 }
@@ -92,7 +92,7 @@ function brickscanSignOut() {
 }
 
 // ------------------------------------------------------------------ the app
-$me = brickscan_me($auth, new Accounts(Database::connection()));
+$me = tc_me($auth, new Accounts(Database::connection()));
 ?><!DOCTYPE html>
 <html lang="en">
 <head>
@@ -100,19 +100,19 @@ $me = brickscan_me($auth, new Accounts(Database::connection()));
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c8102e">
 <title>BrickScanner</title>
-<link rel="stylesheet" href="<?= brickscan_asset('assets/css/app.css') ?>">
+<link rel="stylesheet" href="<?= tc_asset('assets/css/app.css') ?>">
 <meta name="csrf-token" content="<?= h($auth['csrf']) ?>">
-<script>window.BRICKSCAN_ME = <?= json_encode($me, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;</script>
-<script>window.BRICKSCAN_WORKER_URL = new URL(<?= json_encode(brickscan_asset('assets/js/scan-worker.js')) ?>, document.baseURI).href;</script>
+<script>window.TC_ME = <?= json_encode($me, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;</script>
+<script>window.TC_WORKER_URL = new URL(<?= json_encode(tc_asset('assets/js/scan-worker.js')) ?>, document.baseURI).href;</script>
 <script src="https://cdn.jsdelivr.net/npm/barcode-detector@3.2.2/dist/iife/polyfill.js"
         integrity="sha384-vnyacRmU2vsrAVZSkRrkNi+ruxC8JqFkALPWT/XPSZOqkbU2cEPy2Y/D2DXcLDnw"
         crossorigin="anonymous"></script>
-<script src="<?= brickscan_asset('assets/js/scanner.js') ?>"></script>
-<script src="<?= brickscan_asset('assets/js/app.js') ?>"></script>
+<script src="<?= tc_asset('assets/js/scanner.js') ?>"></script>
+<script src="<?= tc_asset('assets/js/app.js') ?>"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/alpinejs/3.14.1/cdn.min.js"></script>
 </head>
 <body>
-<div class="app" x-data="brickscan()" x-cloak>
+<div class="app" x-data="tcApp()" x-cloak>
 
   <header class="top">
     <div class="brand">

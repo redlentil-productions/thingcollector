@@ -13,11 +13,11 @@ final class Database
         if (self::$pdo !== null) {
             return self::$pdo;
         }
-        $dir = dirname(BRICKSCAN_DB_PATH);
+        $dir = dirname(TC_DB_PATH);
         if (!is_dir($dir)) {
             @mkdir($dir, 0755, true);
         }
-        $pdo = new PDO('sqlite:' . BRICKSCAN_DB_PATH);
+        $pdo = new PDO('sqlite:' . TC_DB_PATH);
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
         $pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
@@ -40,7 +40,7 @@ final class Database
         if ($version === 0 && self::tableExists($pdo, 'sets') && !self::columnExists($pdo, 'sets', 'collection_id')) {
             self::migrateToV2($pdo);
         }
-        $sql = file_get_contents(BRICKSCAN_SCHEMA_PATH);
+        $sql = file_get_contents(TC_SCHEMA_PATH);
         if ($sql === false) {
             throw new RuntimeException('Schema file is missing.');
         }
@@ -50,7 +50,7 @@ final class Database
 
     /**
      * Version 1 had one shared inventory. Move it into collection 1 ("Household"),
-     * which the first address in BRICKSCAN_ALLOWED_EMAILS claims on first sign-in.
+     * which the first address in TC_ALLOWED_EMAILS claims on first sign-in.
      * SQLite can't change UNIQUE constraints in place, so sets and locations are
      * rebuilt (SQLite's documented 12-step procedure), all in one transaction.
      */

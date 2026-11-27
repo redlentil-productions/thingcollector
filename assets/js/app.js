@@ -11,7 +11,7 @@
     camera: 'brickscan_camera'
   };
   var CSRF = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
-  var ME = window.BRICKSCAN_ME || { user: {}, collections: [], collection_id: 0, role: 'member' };
+  var ME = window.TC_ME || { user: {}, collections: [], collection_id: 0, role: 'member' };
   /** Batches and the last location are remembered per collection. */
   function ck(k) { return k + '_' + ME.collection_id; }
   function signedOut() { window.location.reload(); } // index.php shows the sign-in page
@@ -71,7 +71,7 @@
     return s;
   }
 
-  window.brickscan = function () {
+  window.tcApp = function () {
     return {
       tab: 'scan',
       me: ME,
@@ -200,7 +200,7 @@
       // ---------------------------------------------------------- capture
       startWorker() {
         try {
-          worker = new Worker(window.BRICKSCAN_WORKER_URL);
+          worker = new Worker(window.TC_WORKER_URL);
           var self = this;
           worker.onmessage = function (ev) { self.onResult(ev.data); };
         } catch (e) { worker = null; }

@@ -41,11 +41,11 @@ final class HttpClient
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_MAXREDIRS => 3,
-            CURLOPT_CONNECTTIMEOUT => BRICKSCAN_HTTP_CONNECT_TIMEOUT,
-            CURLOPT_TIMEOUT => BRICKSCAN_HTTP_TIMEOUT,
+            CURLOPT_CONNECTTIMEOUT => TC_HTTP_CONNECT_TIMEOUT,
+            CURLOPT_TIMEOUT => TC_HTTP_TIMEOUT,
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
-            CURLOPT_USERAGENT => BRICKSCAN_USER_AGENT,
+            CURLOPT_USERAGENT => TC_USER_AGENT,
             CURLOPT_HTTPHEADER => $h,
             CURLOPT_HEADERFUNCTION => function ($ch, $line) use (&$retryAfter, &$maxAge) {
                 if (stripos($line, 'Retry-After:') === 0) {

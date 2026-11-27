@@ -10,7 +10,7 @@ no build step. Works on phone, tablet or laptop. A hosted version will run at
 
 > **Status: early.** The code is currently BrickScanner, the LEGO inventory app Thing
 > Collector grows out of, so for now it only catalogs LEGO sets. Books, other kinds and
-> the card-catalog design come next. Config names still use the `BRICKSCAN_` prefix.
+> the card-catalog design come next.
 
 ## Requirements
 
@@ -28,14 +28,14 @@ no build step. Works on phone, tablet or laptop. A hosted version will run at
 
    Never commit either file.
 2. Fill in, at minimum:
-   - `BRICKSCAN_GOOGLE_CLIENT_ID`: a Google OAuth **Web application** client ID. In Google
+   - `TC_GOOGLE_CLIENT_ID`: a Google OAuth **Web application** client ID. In Google
      Cloud Console, add your site's exact origin (for local testing `http://localhost:8000`
      and `http://localhost`) under *Authorized JavaScript origins*. No client secret is needed.
      If the consent screen is in *Testing*, add yourself under *Test users*.
-   - `BRICKSCAN_ALLOWED_EMAILS`: the Google addresses that may sign in (your own first).
-   - `BRICKSCAN_REBRICKABLE_KEY`: a free key from rebrickable.com → Settings → API, used for
+   - `TC_ALLOWED_EMAILS`: the Google addresses that may sign in (your own first).
+   - `TC_REBRICKABLE_KEY`: a free key from rebrickable.com → Settings → API, used for
      LEGO set lookups.
-3. Make sure the database folder (`BRICKSCAN_DB_PATH`) is writable by PHP. The database creates and upgrades itself on the
+3. Make sure the database folder (`TC_DB_PATH`) is writable by PHP. The database creates and upgrades itself on the
    first request.
 4. Upload the folder anywhere on your host (every URL is relative), or run it locally:
 

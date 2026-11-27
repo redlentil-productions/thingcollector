@@ -27,8 +27,8 @@ error_reporting(E_ALL);
 })();
 
 // App-internal path: never depends on where the settings file lives.
-if (!defined('BRICKSCAN_SCHEMA_PATH')) {
-    define('BRICKSCAN_SCHEMA_PATH', dirname(__DIR__) . '/data/schema.sql');
+if (!defined('TC_SCHEMA_PATH')) {
+    define('TC_SCHEMA_PATH', dirname(__DIR__) . '/data/schema.sql');
 }
 require_once __DIR__ . '/../src/Database.php';
 require_once __DIR__ . '/../src/Capture.php';
@@ -41,7 +41,7 @@ require_once __DIR__ . '/../src/GoogleIdToken.php';
 require_once __DIR__ . '/../src/Accounts.php';
 
 /** The one exit point for JSON. The content-type header is set here and only here. */
-function brickscan_respond(array $data, int $status = 200): void
+function tc_respond(array $data, int $status = 200): void
 {
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
@@ -50,27 +50,27 @@ function brickscan_respond(array $data, int $status = 200): void
     exit;
 }
 
-function brickscan_fail(string $message, int $status, ?Throwable $e = null, array $extra = []): void
+function tc_fail(string $message, int $status, ?Throwable $e = null, array $extra = []): void
 {
     $out = ['ok' => false, 'error' => $message] + $extra;
     if ($e !== null) {
         error_log('[BrickScanner] ' . get_class($e) . ': ' . $e->getMessage());
-        if (BRICKSCAN_DEBUG) {
+        if (TC_DEBUG) {
             $out['error_detail'] = $e->getMessage();
         }
     }
-    brickscan_respond($out, $status);
+    tc_respond($out, $status);
 }
 
-function brickscan_require_method(string $method): void
+function tc_require_method(string $method): void
 {
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== $method) {
         header('Allow: ' . $method);
-        brickscan_fail('This action needs ' . $method . '.', 405);
+        tc_fail('This action needs ' . $method . '.', 405);
     }
 }
 
-function brickscan_body(): array
+function tc_body(): array
 {
     $raw = file_get_contents('php://input');
     if ($raw === false || $raw === '') {
@@ -78,13 +78,13 @@ function brickscan_body(): array
     }
     $d = json_decode($raw, true);
     if (!is_array($d)) {
-        brickscan_fail('Request body must be JSON.', 400);
+        tc_fail('Request body must be JSON.', 400);
     }
     return $d;
 }
 
 /** Positive integer from input, or null. */
-function brickscan_id($v)
+function tc_id($v)
 {
     if (is_int($v)) {
         return $v > 0 ? $v : null;
@@ -95,7 +95,7 @@ function brickscan_id($v)
     return null;
 }
 
-function brickscan_text($v, int $max): string
+function tc_text($v, int $max): string
 {
     $s = is_string($v) ? trim($v) : '';
     if (function_exists('mb_substr')) {
@@ -104,17 +104,17 @@ function brickscan_text($v, int $max): string
     return substr($s, 0, $max);
 }
 
-function brickscan_strlen(string $s): int
+function tc_strlen(string $s): int
 {
     return function_exists('mb_strlen') ? mb_strlen($s, 'UTF-8') : strlen($s);
 }
 
 /**
  * The signed-in person and their active collection, or null if not signed in.
- * Doesn't check CSRF; use brickscan_require_auth() in endpoints.
+ * Doesn't check CSRF; use tc_require_auth() in endpoints.
  * @return array|null user_id, email, name, picture, collection_id (null if they have none), role, csrf, token_hash
  */
-function brickscan_load_auth()
+function tc_load_auth()
 {
     $token = isset($_COOKIE[Accounts::COOKIE]) ? (string)$_COOKIE[Accounts::COOKIE] : '';
     if ($token === '') {
@@ -147,26 +147,26 @@ function brickscan_load_auth()
  * Gate for every endpoint that touches a collection: 401 if not signed in,
  * 403 if a write lacks the page's CSRF token or the person has no collection.
  */
-function brickscan_require_auth(bool $needCollection = true): array
+function tc_require_auth(bool $needCollection = true): array
 {
-    $ctx = brickscan_load_auth();
+    $ctx = tc_load_auth();
     if ($ctx === null) {
-        brickscan_fail('Please sign in again.', 401, null, ['signed_in' => false]);
+        tc_fail('Please sign in again.', 401, null, ['signed_in' => false]);
     }
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
         $sent = (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
         if ($sent === '' || !hash_equals($ctx['csrf'], $sent)) {
-            brickscan_fail('This page is out of date. Reload it and try again.', 403);
+            tc_fail('This page is out of date. Reload it and try again.', 403);
         }
     }
     if ($needCollection && $ctx['collection_id'] === null) {
-        brickscan_fail('You don\'t have access to a collection any more.', 403);
+        tc_fail('You don\'t have access to a collection any more.', 403);
     }
     return $ctx;
 }
 
 /** What the page needs to know about the signed-in person. */
-function brickscan_me(array $ctx, Accounts $acc): array
+function tc_me(array $ctx, Accounts $acc): array
 {
     return [
         'user' => ['email' => $ctx['email'], 'name' => $ctx['name'], 'picture' => $ctx['picture']],
@@ -176,18 +176,18 @@ function brickscan_me(array $ctx, Accounts $acc): array
     ];
 }
 
-function brickscan_repo(array $ctx): InventoryRepository
+function tc_repo(array $ctx): InventoryRepository
 {
     return new InventoryRepository(Database::connection(), (int)$ctx['collection_id']);
 }
 
-function brickscan_resolver(InventoryRepository $repo): Resolver
+function tc_resolver(InventoryRepository $repo): Resolver
 {
     return new Resolver($repo, new RebrickableClient(), new UpcClient());
 }
 
 /** One shape for a staged item, used by every endpoint that returns one. */
-function brickscan_item_out(array $row, InventoryRepository $repo): array
+function tc_item_out(array $row, InventoryRepository $repo): array
 {
     $owned = !empty($row['set_num']) ? $repo->ownedSet($row['set_num']) : null;
     return [

@@ -326,7 +326,7 @@ final class InventoryRepository
     private function expired(string $cachedAt): bool
     {
         $t = strtotime($cachedAt);
-        return $t === false || $t < time() - BRICKSCAN_MISS_TTL_DAYS * 86400;
+        return $t === false || $t < time() - TC_MISS_TTL_DAYS * 86400;
     }
 
     // ------------------------------------------------------------ inventory
@@ -397,7 +397,7 @@ final class InventoryRepository
         foreach ($p as $k => $v) {
             $st->bindValue($k, $v, is_int($v) ? PDO::PARAM_INT : PDO::PARAM_STR);
         }
-        $st->bindValue(':limit', BRICKSCAN_PAGE_SIZE, PDO::PARAM_INT);
+        $st->bindValue(':limit', TC_PAGE_SIZE, PDO::PARAM_INT);
         $st->bindValue(':offset', $offset, PDO::PARAM_INT);
         $st->execute();
         $rows = $st->fetchAll();

@@ -5,10 +5,10 @@ final class RebrickableClient
 {
     private function headers(): array
     {
-        if (BRICKSCAN_REBRICKABLE_KEY === '') {
+        if (TC_REBRICKABLE_KEY === '') {
             throw new UpstreamException('No Rebrickable API key is set in config.php.');
         }
-        return ['Authorization' => 'key ' . BRICKSCAN_REBRICKABLE_KEY];
+        return ['Authorization' => 'key ' . TC_REBRICKABLE_KEY];
     }
 
     /**
@@ -17,7 +17,7 @@ final class RebrickableClient
      */
     public function lookupSet(string $setNum): array
     {
-        $url = BRICKSCAN_REBRICKABLE_BASE . '/sets/' . rawurlencode($setNum) . '/';
+        $url = TC_REBRICKABLE_BASE . '/sets/' . rawurlencode($setNum) . '/';
         $res = HttpClient::get($url, $this->headers());
         if ($res['status'] === 404) {
             return ['found' => false, 'raw_json' => $res['body']];
@@ -50,7 +50,7 @@ final class RebrickableClient
     /** @return array{id:int,name:string,parent_id:int|null} */
     public function theme(int $id): array
     {
-        $res = HttpClient::get(BRICKSCAN_REBRICKABLE_BASE . '/themes/' . $id . '/', $this->headers());
+        $res = HttpClient::get(TC_REBRICKABLE_BASE . '/themes/' . $id . '/', $this->headers());
         if ($res['status'] !== 200) {
             throw new UpstreamException('Rebrickable theme lookup answered HTTP ' . $res['status'] . '.');
         }

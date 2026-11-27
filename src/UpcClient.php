@@ -14,11 +14,11 @@ final class UpcClient
     public function lookup(string $gtin13): array
     {
         $headers = [];
-        if (BRICKSCAN_UPCITEMDB_KEY !== '') {
-            $url = BRICKSCAN_UPCITEMDB_V1;
-            $headers = ['user_key' => BRICKSCAN_UPCITEMDB_KEY, 'key_type' => '3scale'];
+        if (TC_UPCITEMDB_KEY !== '') {
+            $url = TC_UPCITEMDB_V1;
+            $headers = ['user_key' => TC_UPCITEMDB_KEY, 'key_type' => '3scale'];
         } else {
-            $url = BRICKSCAN_UPCITEMDB_TRIAL;
+            $url = TC_UPCITEMDB_TRIAL;
         }
         // UPC-A boxes are stored as 0 + 12 digits; ask with the shorter form.
         $code = ($gtin13[0] === '0') ? substr($gtin13, 1) : $gtin13;

@@ -23,10 +23,10 @@ final class Accounts
 
     public static function isAllowlisted(string $email): bool
     {
-        if (BRICKSCAN_ALLOW_ANY_GOOGLE_ACCOUNT) {
+        if (TC_ALLOW_ANY_GOOGLE_ACCOUNT) {
             return true;
         }
-        foreach (BRICKSCAN_ALLOWED_EMAILS as $a) {
+        foreach (TC_ALLOWED_EMAILS as $a) {
             if (strcasecmp(trim($a), $email) === 0) {
                 return true;
             }
@@ -37,7 +37,7 @@ final class Accounts
     /** The first allowlisted address inherits the inventory from before accounts existed. */
     public static function isAdmin(string $email): bool
     {
-        $first = BRICKSCAN_ALLOWED_EMAILS[0] ?? '';
+        $first = TC_ALLOWED_EMAILS[0] ?? '';
         return $first !== '' && strcasecmp(trim($first), $email) === 0;
     }
 
@@ -199,7 +199,7 @@ final class Accounts
         )->execute([
             ':h' => hash('sha256', $token), ':u' => $userId, ':c' => $collectionId, ':csrf' => $csrf,
             ':ua' => substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 200),
-            ':exp' => gmdate('Y-m-d\TH:i:s.000\Z', time() + BRICKSCAN_SESSION_DAYS * 86400),
+            ':exp' => gmdate('Y-m-d\TH:i:s.000\Z', time() + TC_SESSION_DAYS * 86400),
         ]);
         if (random_int(1, 50) === 1) { // tidy up now and then
             $this->db->prepare('DELETE FROM auth_sessions WHERE expires_at < :now')->execute([':now' => $this->now()]);
@@ -232,7 +232,7 @@ final class Accounts
         // Sliding expiry, written at most hourly so ordinary requests stay read-only.
         if (strtotime($row['last_seen_at']) < time() - 3600) {
             $this->db->prepare('UPDATE auth_sessions SET last_seen_at = :now, expires_at = :exp WHERE token_hash = :h')
-                ->execute([':now' => $this->now(), ':exp' => gmdate('Y-m-d\TH:i:s.000\Z', time() + BRICKSCAN_SESSION_DAYS * 86400), ':h' => $hash]);
+                ->execute([':now' => $this->now(), ':exp' => gmdate('Y-m-d\TH:i:s.000\Z', time() + TC_SESSION_DAYS * 86400), ':h' => $hash]);
         }
         return $row;
     }

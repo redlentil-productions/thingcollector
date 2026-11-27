@@ -1,0 +1,68 @@
+<?php
+/**
+ * Checks every kind definition in kinds/ and how the app reads it.
+ *
+ *   php tests/kinds_test.php
+ */
+
+declare(strict_types=1);
+
+define('TC_KINDS', []);
+require dirname(__DIR__) . '/src/Capture.php';
+require dirname(__DIR__) . '/src/Kinds.php';
+require dirname(__DIR__) . '/src/Sources/LookupSource.php';
+require dirname(__DIR__) . '/src/Sources/NoSource.php';
+
+$failures = 0;
+function check(bool $ok, string $what): void
+{
+    global $failures;
+    echo ($ok ? '  ok   ' : '  FAIL ') . $what . "\n";
+    if (!$ok) {
+        $failures++;
+    }
+}
+
+echo "Kind definitions\n";
+$files = glob(dirname(__DIR__) . '/kinds/*.php') ?: [];
+check(count($files) >= 2, count($files) . ' definition files');
+foreach ($files as $file) {
+    $def = require $file;
+    $problems = is_array($def) ? Kinds::problems($def, $file) : ['the file must return an array'];
+    check($problems === [], basename($file) . ($problems ? ': ' . implode('; ', $problems) : ' is valid'));
+}
+check(array_keys(Kinds::all()) === ['generic', 'lego'], 'both kinds load');
+check(array_keys(Kinds::enabled()) === ['lego', 'generic'], 'LEGO first, generic last in the New collection menu');
+
+echo "LEGO reads the same as before kinds existed\n";
+$lego = Kinds::get('lego');
+check(Kinds::conditions('lego') === ['', 'sealed', 'built', 'in_bin', 'partial', 'missing'], 'condition values');
+check(Kinds::displayId('lego', '75347-1') === '75347' && Kinds::displayId('lego', '6876-2') === '6876-2', 'set numbers shown without -1');
+check(array_keys(Kinds::fields('lego', 'filter')) === ['theme'], 'theme is the filter');
+check(array_keys(Kinds::fields('lego', 'total')) === ['num_parts'], 'pieces are totalled');
+$client = Kinds::client('lego');
+check(array_column($client['sorts'], 'label') === ['Recently added', 'Set number', 'Name', 'Theme', 'Year (newest)', 'Pieces (most)'],
+    'sort menu in the same order');
+check($client['has_source'] && !$client['manual'], 'looked up, not typed in');
+
+echo "Generic\n";
+$g = Kinds::client('generic');
+check(!$g['has_source'] && $g['manual'] && $g['words']['identifier'] === null, 'filled in by hand, no identifier');
+check(array_column($g['sorts'], 'value') === ['recent', 'name', 'year'], 'sorts without a number');
+$src = new NoSource(Kinds::get('generic'));
+check($src->classify('5702017583488') === ['type' => 'barcode', 'key' => '5702017583488'], 'a barcode is recognised');
+check($src->classify('Catan') === null && $src->classify('5702017583487') === null, 'text and bad check digits are not');
+check($src->resolve('barcode', '5702017583488')['status'] === 'not_found', 'and never looked up');
+
+echo "Unknown kinds and bad definitions\n";
+$u = Kinds::get('vinyl');
+check($u['kind'] === 'vinyl' && $u['source'] === null && $u['manual'], 'a drawer of an unknown kind still opens, filled in by hand');
+$bad = Kinds::problems([
+    'kind' => 'Bad Kind', 'source' => 'nowhere', 'words' => ['one' => 'x'],
+    'fields' => [['key' => 'year'], ['key' => 'n', 'label' => 'N', 'total' => 'n']],
+    'sorts' => ['pieces'], 'conditions' => ['ok' => 'OK'], 'links' => [['label' => 'L', 'url' => 'http://x']],
+]);
+check(count($bad) >= 8, 'a broken definition reports ' . count($bad) . ' problems');
+
+echo $failures === 0 ? "\nAll checks passed.\n" : "\n$failures check(s) FAILED.\n";
+exit($failures === 0 ? 0 : 1);

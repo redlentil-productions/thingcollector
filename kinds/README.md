@@ -1,0 +1,61 @@
+# Kinds
+
+Each file here defines one kind of thing a collection can hold. A definition is plain
+data: it names the kind, the words the app uses for it, the fields on its cards, its
+condition values and its links. Only looking things up needs code, in `src/Sources/`.
+
+Check your definition with:
+
+```bash
+php tests/kinds_test.php
+```
+
+## Example
+
+```php
+<?php
+return [
+    'kind'   => 'boardgames',          // lower-case; the file must be boardgames.php
+    'name'   => 'Board games',         // shown in "Start another collection"
+    'source' => null,                  // a lookup source in src/Sources/, or null
+    'manual' => true,                  // cards can be filled in by hand
+    'words'  => ['one' => 'game', 'many' => 'games', 'copies' => 'copies',
+                 'title' => 'Name', 'creator' => 'Designer'],
+    'fields' => [
+        ['key' => 'players', 'label' => 'Players'],
+        ['key' => 'publisher', 'label' => 'Publisher', 'filter' => true, 'filter_all' => 'All publishers',
+         'sort' => 'asc', 'card' => true],
+    ],
+    'conditions' => ['' => '—', 'new' => 'New', 'complete' => 'Complete', 'missing_pieces' => 'Missing pieces'],
+    'links'  => [],
+];
+```
+
+## Keys
+
+| Key | Meaning |
+|---|---|
+| `kind` | Stored with every collection and card. Never rename it once used. |
+| `name` | What people pick when they start a collection. |
+| `source` | Lookup source: `lego`, or `null` for none. |
+| `manual` | `true` lets people type cards in by hand. Required when there's no source. |
+| `display_id` | `as_is` (default), or `strip_variant` to show `75347-1` as `75347`. |
+| `year_min` | Earliest year accepted when typing a year (default 1000). |
+| `words` | The kind's wording. `one` and `many` are required; everything else has a default. See `lego.php` for the full list. `identifier` (e.g. "Set number") is needed when there's a source; `creator` (e.g. "Artist") adds a maker column. |
+| `fields` | Kind-specific card fields, stored in each card's `details`. |
+| `sorts` | Optional order of the sort menu: `recent`, `number`, `name`, `year` and field keys. |
+| `conditions` | Allowed condition values and their labels; must include `''` (not set). |
+| `links` | Outside pages for a card; `{identifier}` and `{display_id}` are filled in. https only. |
+
+Each field can have:
+
+| Key | Meaning |
+|---|---|
+| `key`, `label` | Required. `key` is lower-case letters, digits and `_`. |
+| `type` | `text` (default) or `int`. |
+| `filter`, `filter_all` | Offer a filter menu for this field, with the "all" label. |
+| `sort`, `sort_label` | `asc` or `desc` to offer it as a sort. |
+| `total` | For `int` fields: add it up in the totals bar, with this label (LEGO: pieces). |
+| `card` | Show it on the inventory card. |
+| `path` | Show it in the "A › B" line (LEGO: theme › subtheme). |
+| `unit`, `unit_short` | Show it as "625 pieces" / "625 pcs". |

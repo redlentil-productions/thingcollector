@@ -9,8 +9,8 @@ no build step. Works on phone, tablet or laptop. A hosted version will run at
 [thingcollector.app](https://thingcollector.app); anyone can self-host the same code.
 
 > **Status: early.** Thing Collector grows out of BrickScanner, a LEGO inventory app. The
-> catalog can now hold any kind of thing, but LEGO is the only kind with lookups so far.
-> Books, other kinds and the card-catalog design come next.
+> catalog can hold any kind of thing: LEGO sets are looked up, and anything else can be
+> filled in by hand. Books, CDs and the card-catalog design come next.
 
 ## Requirements
 
@@ -64,6 +64,7 @@ php tests/migration_test.php
 
 checks the database upgrade on sample data in a temporary folder. Give it the path of a
 database to also upgrade a copy of that one; the original is only read.
+`php tests/kinds_test.php` checks every kind definition in `kinds/`.
 
 ## Layout
 
@@ -71,7 +72,8 @@ database to also upgrade a copy of that one; the original is only read.
 |---|---|
 | `index.php` | Page shell |
 | `api/` | JSON endpoints, one file per area (`auth`, `library`, `session`, `scan_handler`) |
-| `src/` | Accounts, Google ID-token check, lookups, inventory repository, database |
+| `kinds/` | One definition per kind of thing (LEGO, hand-filled); see `kinds/README.md` |
+| `src/` | Accounts, Google ID-token check, catalog repository, database; lookup sources in `src/Sources/` |
 | `assets/` | Plain CSS and JS (Alpine.js from a CDN) |
 | `data/` | `schema.sql`; with `config.php` in the app folder, the database is created here too |
 | `tests/` | Upgrade test (blocked from the web, left out of release archives) |

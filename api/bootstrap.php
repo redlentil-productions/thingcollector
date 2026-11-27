@@ -5,6 +5,15 @@ ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 error_reporting(E_ALL);
 
+// Checked before anything else loads, so older PHP gets a clear message instead of a parse error.
+if (PHP_VERSION_ID < 80100) {
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo 'Thing Collector needs PHP 8.1 or newer. This server runs PHP ' . PHP_VERSION
+        . '. Most hosts let you pick a newer version in their control panel.' . "\n";
+    exit;
+}
+
 /**
  * Settings come from the first of these that exists:
  *   1. config.php in the app folder (simplest for self-hosting and local testing)
@@ -25,6 +34,14 @@ error_reporting(E_ALL);
         . "(or to thingcollector.config.php in the folder above the app) and fill it in.\n";
     exit;
 })();
+
+// Settings files written for BrickScanner use BRICKSCAN_ names. Accept them as the
+// matching TC_ setting, unless the file also sets the TC_ name itself.
+foreach (get_defined_constants(true)['user'] ?? [] as $name => $value) {
+    if (strncmp($name, 'BRICKSCAN_', 10) === 0 && !defined('TC_' . substr($name, 10))) {
+        define('TC_' . substr($name, 10), $value);
+    }
+}
 
 // App-internal path: never depends on where the settings file lives.
 if (!defined('TC_SCHEMA_PATH')) {

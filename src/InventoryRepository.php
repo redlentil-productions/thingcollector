@@ -625,7 +625,8 @@ final class InventoryRepository
         }
         array_push($header, 'Quantity', 'Location', 'Condition', 'Notes', 'Barcode', 'Added');
         array_push($cols, 's.quantity', 'l.name', 's.condition', 's.notes', 's.barcode', 's.added_at');
-        $order = $w['identifier'] !== null
+        // Numbered kinds like LEGO read best in number order; the rest by title.
+        $order = $def['display_id'] === 'strip_variant'
             ? 'CAST(s.identifier AS INTEGER), s.identifier, s.title COLLATE NOCASE'
             : 's.title COLLATE NOCASE, s.id';
         $st = $this->db->prepare(

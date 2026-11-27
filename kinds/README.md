@@ -37,7 +37,7 @@ return [
 |---|---|
 | `kind` | Stored with every collection and card. Never rename it once used. |
 | `name` | What people pick when they start a collection. |
-| `source` | Lookup source: `lego`, or `null` for none. |
+| `source` | Lookup source: `lego`, `books`, or `null` for none. |
 | `manual` | `true` lets people type cards in by hand. Required when there's no source. |
 | `display_id` | `as_is` (default), or `strip_variant` to show `75347-1` as `75347`. |
 | `year_min` | Earliest year accepted when typing a year (default 1000). |

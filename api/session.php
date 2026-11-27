@@ -76,6 +76,11 @@ try {
             $year = isset($in['year']) ? (int)$in['year'] : 0;
             $year = ($year >= $def['year_min'] && $year <= 2100) ? $year : null;
             $typed = tc_text($in['identifier'] ?? '', 40);
+            // Named without typing a number: if what was captured was itself an identifier
+            // (an ISBN or set number the source didn't know), keep it on the card.
+            if ($typed === '' && $item['input_type'] === 'identifier' && strpos((string)$item['item_key'], 'manual:') !== 0) {
+                $typed = (string)$item['item_key'];
+            }
 
             $rec = null;
             $identifier = null;

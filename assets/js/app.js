@@ -364,12 +364,17 @@
       commitCount() { return this.queue.filter(function (q) { return q.status === 'found' && (q.qty > 0 || (q.in_inventory && this.commitLocation)); }, this).length; },
       batchSummary() {
         var c = { found: 0, not_found: 0, error: 0, pending: 0 };
-        this.queue.forEach(function (q) { if (c[q.status] !== undefined) c[q.status]++; });
+        var books = 0;
+        this.queue.forEach(function (q) {
+          if (q.match_source === 'bookland') { books++; return; }
+          if (c[q.status] !== undefined) c[q.status]++;
+        });
         var out = [];
         if (c.found) out.push(c.found + ' found');
         if (c.pending) out.push(c.pending + ' looking up');
         if (c.not_found) out.push(c.not_found + ' ' + this.kd.words.needs_identifier);
         if (c.error) out.push(c.error + ' failed');
+        if (books) out.push(books + (books === 1 ? ' book' : ' books') + ' for a books collection');
         return out.join(' · ');
       },
 

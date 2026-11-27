@@ -1,0 +1,10 @@
+# Secrets: copy config.sample.php to config.php and fill it in locally
+config.php
+
+# SQLite databases and WAL side files (created by the app at runtime)
+data/*.db
+*.db-wal
+*.db-shm
+
+# macOS
+.DS_Store

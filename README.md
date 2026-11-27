@@ -8,9 +8,9 @@ Free and open source. It runs on ordinary shared web hosting: PHP + SQLite, no D
 no build step. Works on phone, tablet or laptop. A hosted version will run at
 [thingcollector.app](https://thingcollector.app); anyone can self-host the same code.
 
-> **Status: early.** The code is currently BrickScanner, the LEGO inventory app Thing
-> Collector grows out of, so for now it only catalogs LEGO sets. Books, other kinds and
-> the card-catalog design come next.
+> **Status: early.** Thing Collector grows out of BrickScanner, a LEGO inventory app. The
+> catalog can now hold any kind of thing, but LEGO is the only kind with lookups so far.
+> Books, other kinds and the card-catalog design come next.
 
 ## Requirements
 
@@ -35,8 +35,8 @@ no build step. Works on phone, tablet or laptop. A hosted version will run at
    - `TC_ALLOWED_EMAILS`: the Google addresses that may sign in (your own first).
    - `TC_REBRICKABLE_KEY`: a free key from rebrickable.com → Settings → API, used for
      LEGO set lookups.
-3. Make sure the database folder (`TC_DB_PATH`) is writable by PHP. The database creates and upgrades itself on the
-   first request.
+3. Make sure the database folder (`TC_DB_PATH`) is writable by PHP. The database creates itself
+   on the first request.
 4. Upload the folder anywhere on your host (every URL is relative), or run it locally:
 
    ```bash
@@ -44,6 +44,26 @@ no build step. Works on phone, tablet or laptop. A hosted version will run at
    ```
 
    The PHP built-in server ignores `.htaccess`, so use it only for local testing.
+
+## Upgrading
+
+Upload the new version over the old one. On the first request afterwards, the app upgrades
+the database by itself, in one transaction: it either finishes or changes nothing. Before an
+upgrade it writes a full copy of the database next to it, for example
+`bricks.v2-backup-20261128-153000.db`. Keep your own backup as well, and delete old copies
+once you are happy.
+
+Databases from BrickScanner upgrade the same way, and settings files that still use
+`BRICKSCAN_` names keep working.
+
+## Tests
+
+```bash
+php tests/migration_test.php
+```
+
+checks the database upgrade on sample data in a temporary folder. Give it the path of a
+database to also upgrade a copy of that one; the original is only read.
 
 ## Layout
 
@@ -53,7 +73,8 @@ no build step. Works on phone, tablet or laptop. A hosted version will run at
 | `api/` | JSON endpoints, one file per area (`auth`, `library`, `session`, `scan_handler`) |
 | `src/` | Accounts, Google ID-token check, lookups, inventory repository, database |
 | `assets/` | Plain CSS and JS (Alpine.js from a CDN) |
-| `data/` | `schema.sql`; the SQLite database is created here at runtime |
+| `data/` | `schema.sql`; with `config.php` in the app folder, the database is created here too |
+| `tests/` | Upgrade test (blocked from the web, left out of release archives) |
 | `landing/` | Static landing page for thethingcollector.com |
 
 ## License

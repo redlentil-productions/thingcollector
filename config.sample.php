@@ -49,7 +49,7 @@ define('TC_UPCITEMDB_KEY', '');
 // __DIR__ is the folder this settings file is in. As config.php that's the app's own
 // data/ folder; as thingcollector.config.php above the app, the database lives in a
 // data/ folder next to it, outside the web root. The folder must be writable by PHP.
-define('TC_DB_PATH', __DIR__ . '/data/bricks.db');
+define('TC_DB_PATH', __DIR__ . '/data/thingcollector.db');
 
 // ---- Outside APIs --------------------------------------------------------
 define('TC_REBRICKABLE_BASE', 'https://rebrickable.com/api/v3/lego');

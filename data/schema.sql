@@ -1,6 +1,6 @@
--- Thing Collector schema, version 3 (any kind of collection).
+-- Thing Collector schema, version 4 (any kind of collection; locations shared by an owner's collections).
 -- Every statement is IF NOT EXISTS, so re-running is harmless.
--- Older databases are upgraded by Database::migrateToV2() and migrateToV3() before this runs.
+-- Older databases are upgraded by Database::migrateToV2() .. migrateToV4() before this runs.
 
 -- ---------------------------------------------------------------- accounts
 
@@ -60,16 +60,20 @@ CREATE TABLE IF NOT EXISTS kv_cache (
 
 -- ---------------------------------------------------------------- catalog
 
--- Grouping: where things live, or whose they are ("Elliott's room", "Basement bin 3")
+-- Where things live, or whose they are ("Elliott's room", "Basement bin 3"). A location
+-- belongs to a person and every collection they own uses it. Only a collection with no
+-- owner yet (the pre-accounts inventory, until its admin signs in) has its own.
 CREATE TABLE IF NOT EXISTS locations (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    collection_id  INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    owner_user_id  INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    collection_id  INTEGER REFERENCES collections(id) ON DELETE CASCADE,
     name           TEXT NOT NULL COLLATE NOCASE,
     note           TEXT,
     created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-    UNIQUE (collection_id, name)
+    CHECK ((owner_user_id IS NULL) <> (collection_id IS NULL))
 );
-CREATE INDEX IF NOT EXISTS idx_locations_collection ON locations(collection_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_locations_owner_name ON locations(owner_user_id, name) WHERE owner_user_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_locations_collection_name ON locations(collection_id, name) WHERE collection_id IS NOT NULL;
 
 -- Batch
 CREATE TABLE IF NOT EXISTS capture_sessions (

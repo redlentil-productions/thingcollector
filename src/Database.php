@@ -3,7 +3,7 @@
 final class Database
 {
     /** Bump when the schema changes, and add a migrateToVn() step. */
-    const SCHEMA_VERSION = 3;
+    const SCHEMA_VERSION = 4;
 
     /** @var PDO|null */
     private static $pdo = null;
@@ -36,14 +36,20 @@ final class Database
 
     private static function upgrade(PDO $pdo, int $version): void
     {
+        // Anything worth keeping is copied before any upgrade step runs.
+        if (self::tableExists($pdo, 'sets') || self::tableExists($pdo, 'items')) {
+            self::backup($pdo, $version);
+        }
         // A database from before version 3 still has the LEGO-only `sets` table.
         if (self::tableExists($pdo, 'sets')) {
-            self::backup($pdo, $version);
             // Version 1 never set user_version; recognise it by a sets table without collection_id.
             if ($version === 0 && !self::columnExists($pdo, 'sets', 'collection_id')) {
                 self::migrateToV2($pdo);
             }
             self::migrateToV3($pdo);
+        }
+        if (self::tableExists($pdo, 'locations') && !self::columnExists($pdo, 'locations', 'owner_user_id')) {
+            self::migrateToV4($pdo);
         }
         $sql = file_get_contents(TC_SCHEMA_PATH);
         if ($sql === false) {
@@ -253,6 +259,73 @@ final class Database
             if (self::tableExists($pdo, 'themes') && !self::tableExists($pdo, 'lego_themes')) {
                 $pdo->exec('ALTER TABLE themes RENAME TO lego_themes');
             }
+
+            $bad = $pdo->query('PRAGMA foreign_key_check')->fetchAll();
+            if ($bad) {
+                throw new RuntimeException('Upgrade found broken references; nothing was changed.');
+            }
+            $pdo->exec('COMMIT');
+        } catch (Throwable $e) {
+            $pdo->exec('ROLLBACK');
+            throw $e;
+        }
+    }
+
+    /**
+     * Version 4 shares locations between collections: a location belongs to the person
+     * who owns the collection it was made in, and all their collections use it. Locations
+     * with the same name (ignoring case) under one owner become one; cards and batches
+     * that pointed at a merged one point at the one kept (the oldest). A collection with
+     * no owner yet (the pre-accounts inventory, before its admin claims it) keeps its
+     * locations to itself until then. One transaction, like the other upgrades.
+     */
+    private static function migrateToV4(PDO $pdo): void
+    {
+        $pdo->exec('PRAGMA foreign_keys = OFF');
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            if (self::columnExists($pdo, 'locations', 'owner_user_id')) {
+                $pdo->exec('COMMIT'); // another request finished the upgrade while we waited
+                return;
+            }
+            $pdo->exec("CREATE TABLE locations_v4 (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                collection_id INTEGER REFERENCES collections(id) ON DELETE CASCADE,
+                name TEXT NOT NULL COLLATE NOCASE, note TEXT,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                CHECK ((owner_user_id IS NULL) <> (collection_id IS NULL)))");
+            $rows = $pdo->query(
+                "SELECT l.id, l.collection_id, l.name, l.note, l.created_at,
+                        (SELECT MIN(m.user_id) FROM collection_members m
+                          WHERE m.collection_id = l.collection_id AND m.role = 'owner' AND m.user_id IS NOT NULL) AS owner
+                   FROM locations l ORDER BY l.id"
+            )->fetchAll();
+            $ins = $pdo->prepare('INSERT INTO locations_v4 (id, owner_user_id, collection_id, name, note, created_at)
+                                  VALUES (:id, :o, :c, :n, :note, :t)');
+            $note = $pdo->prepare('UPDATE locations_v4 SET note = :note WHERE id = :id AND note IS NULL');
+            $moveItems = $pdo->prepare('UPDATE items SET location_id = :keep WHERE location_id = :gone');
+            $moveBatches = $pdo->prepare('UPDATE capture_sessions SET location_id = :keep WHERE location_id = :gone');
+            $kept = [];
+            foreach ($rows as $r) {
+                $scope = $r['owner'] !== null ? 'u' . $r['owner'] : 'c' . $r['collection_id'];
+                $key = $scope . "\n" . strtolower((string)$r['name']);
+                if (isset($kept[$key])) {
+                    $keep = $kept[$key];
+                    $moveItems->execute([':keep' => $keep, ':gone' => $r['id']]);
+                    $moveBatches->execute([':keep' => $keep, ':gone' => $r['id']]);
+                    $note->execute([':note' => $r['note'], ':id' => $keep]);
+                    continue;
+                }
+                $ins->execute([
+                    ':id' => $r['id'], ':o' => $r['owner'], ':c' => $r['owner'] === null ? $r['collection_id'] : null,
+                    ':n' => $r['name'], ':note' => $r['note'], ':t' => $r['created_at'],
+                ]);
+                $kept[$key] = (int)$r['id'];
+            }
+            self::carrySequence($pdo, 'locations', 'locations_v4');
+            $pdo->exec('DROP TABLE locations');
+            $pdo->exec('ALTER TABLE locations_v4 RENAME TO locations');
 
             $bad = $pdo->query('PRAGMA foreign_key_check')->fetchAll();
             if ($bad) {

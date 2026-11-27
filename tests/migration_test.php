@@ -84,14 +84,17 @@ $v2 = db($path);
 $v2->exec(file_get_contents($app . '/tests/fixtures/schema-v2.sql'));
 $v2->exec('PRAGMA user_version = 2');
 $v2->exec(<<<'SQL'
-INSERT INTO collections (id, name) VALUES (1, 'Household'), (2, 'Office');
+INSERT INTO collections (id, name) VALUES (1, 'Household'), (2, 'Office'), (3, 'Attic'), (4, 'Unclaimed');
 INSERT INTO users (id, google_sub, email, name) VALUES (1, 'g1', 'a@example.com', 'A'), (2, 'g2', 'b@example.com', 'B');
 INSERT INTO collection_members (collection_id, email, user_id, role) VALUES (1, 'a@example.com', 1, 'owner'),
-    (2, 'b@example.com', 2, 'owner'), (1, 'b@example.com', 2, 'member'), (1, 'pending@example.com', NULL, 'member');
+    (2, 'b@example.com', 2, 'owner'), (1, 'b@example.com', 2, 'member'), (1, 'pending@example.com', NULL, 'member'),
+    (3, 'a@example.com', 1, 'owner');
 INSERT INTO auth_sessions (token_hash, user_id, collection_id, csrf_token, expires_at)
     VALUES ('h1', 1, 1, 'c1', '2099-01-01T00:00:00.000Z');
-INSERT INTO locations (id, collection_id, name, note) VALUES (3, 1, 'Shelf', 'top'), (4, 2, 'Desk', NULL);
-INSERT INTO capture_sessions (id, collection_id, status, location_id) VALUES (10, 1, 'committed', 3), (11, 1, 'open', NULL), (12, 2, 'open', 4);
+INSERT INTO locations (id, collection_id, name, note) VALUES (3, 1, 'Shelf', 'top'), (4, 2, 'Desk', NULL),
+    (7, 3, 'shelf', 'dupe'), (8, 3, 'Attic box', NULL), (9, 4, 'Garage', NULL);
+INSERT INTO capture_sessions (id, collection_id, status, location_id) VALUES (10, 1, 'committed', 3), (11, 1, 'open', NULL), (12, 2, 'open', 4),
+    (13, 3, 'committed', 7);
 INSERT INTO sets (id, collection_id, set_num, name, year, theme, subtheme, num_parts, image_url, barcode, quantity, condition,
                   notes, location_id, session_id, added_at, updated_at) VALUES
     (5, 1, '75347-1', 'TIE Bomber', 2023, 'Star Wars', NULL, 625, 'https://img/1.jpg', '0673419375347', 2, 'sealed',
@@ -99,7 +102,9 @@ INSERT INTO sets (id, collection_id, set_num, name, year, theme, subtheme, num_p
     (6, 1, '6876-1', 'Alpha Centauri Outpost', 1986, 'Space', 'Classic Space', NULL, NULL, NULL, 1, '', NULL, NULL, NULL,
         '2026-01-03T00:00:00.000Z', '2026-01-03T00:00:00.000Z'),
     (9, 2, '75347-1', 'TIE Bomber', 2023, 'Star Wars', NULL, 625, NULL, NULL, 1, 'built', 'It''s "quoted"', 4, NULL,
-        '2026-01-04T00:00:00.000Z', '2026-01-04T00:00:00.000Z');
+        '2026-01-04T00:00:00.000Z', '2026-01-04T00:00:00.000Z'),
+    (11, 3, '10497-1', 'Galaxy Explorer', 2022, 'Icons', NULL, 1254, NULL, NULL, 1, '', NULL, 7, 13,
+        '2026-01-05T00:00:00.000Z', '2026-01-05T00:00:00.000Z');
 INSERT INTO capture_items (id, session_id, raw_value, kind, item_key, source, status, set_num, match_source, name, year,
                            theme, subtheme, num_parts, image_url, upc_title, qty, message) VALUES
     (20, 11, '673419375347', 'barcode', '0673419375347', 'scan', 'found', '75347-1', 'barcode_map', 'TIE Bomber', 2023,
@@ -121,7 +126,7 @@ UPDATE sqlite_sequence SET seq = 50 WHERE name = 'sets';          -- sets 7..50 
 UPDATE sqlite_sequence SET seq = 80 WHERE name = 'capture_items';
 SQL);
 $before = [];
-foreach (['collections', 'users', 'collection_members', 'auth_sessions', 'locations', 'capture_sessions', 'kv_cache', 'upc_cache'] as $t) {
+foreach (['collections', 'users', 'collection_members', 'auth_sessions', 'kv_cache', 'upc_cache'] as $t) {
     $before[$t] = $v2->query("SELECT * FROM $t ORDER BY 1")->fetchAll();
 }
 $v2 = null;
@@ -130,7 +135,7 @@ $out = openWithApp($path);
 check($out === 'opened', 'the app opens the database and upgrades it' . ($out === 'opened' ? '' : ": $out"));
 
 $db = db($path);
-check((int)val($db, 'PRAGMA user_version') === 3, 'schema version is 3');
+check((int)val($db, 'PRAGMA user_version') === 4, 'schema version is 4');
 $t = tables($db);
 foreach (['items', 'lookup_cache', 'lego_themes', 'barcode_map', 'capture_items'] as $want) {
     check(in_array($want, $t, true), "table $want exists");
@@ -142,7 +147,7 @@ check(count(glob($tmp . '/bricks.v2-backup-*.db') ?: []) === 1, 'a backup copy w
 $backup = (glob($tmp . '/bricks.v2-backup-*.db') ?: [''])[0];
 if ($backup !== '') {
     $b = db($backup);
-    check((int)val($b, 'SELECT COUNT(*) FROM sets') === 3 && (int)val($b, 'PRAGMA user_version') === 2,
+    check((int)val($b, 'SELECT COUNT(*) FROM sets') === 4 && (int)val($b, 'PRAGMA user_version') === 2,
         'the backup is the untouched version 2 database');
     $b = null;
 }
@@ -159,7 +164,25 @@ foreach ($before as $table => $rows) {
     check($now === $rows, "$table is unchanged");
 }
 
-check((int)val($db, 'SELECT COUNT(*) FROM items') === 3, 'three items');
+check((int)val($db, 'SELECT COUNT(*) FROM items') === 4, 'four items');
+
+$locs = $db->query('SELECT id, owner_user_id, collection_id, name, note FROM locations ORDER BY id')->fetchAll();
+check($locs === [
+    ['id' => 3, 'owner_user_id' => 1, 'collection_id' => null, 'name' => 'Shelf', 'note' => 'top'],
+    ['id' => 4, 'owner_user_id' => 2, 'collection_id' => null, 'name' => 'Desk', 'note' => null],
+    ['id' => 8, 'owner_user_id' => 1, 'collection_id' => null, 'name' => 'Attic box', 'note' => null],
+    ['id' => 9, 'owner_user_id' => null, 'collection_id' => 4, 'name' => 'Garage', 'note' => null],
+], 'locations move to their owner; same-named ones merge; an unowned collection keeps its own');
+check((int)val($db, 'SELECT location_id FROM items WHERE id = 11') === 3 && (int)val($db, 'SELECT location_id FROM capture_sessions WHERE id = 13') === 3,
+    'a card and a batch in the merged location now point at the one kept');
+check((int)val($db, "SELECT seq FROM sqlite_sequence WHERE name = 'locations'") >= 9, 'location ids keep counting');
+$dupe = true;
+try {
+    $db->exec("INSERT INTO locations (owner_user_id, name) VALUES (1, 'SHELF')");
+    $dupe = false;
+} catch (PDOException $e) {
+}
+check($dupe, 'one owner can\'t have two locations with the same name');
 $i = one($db, 'SELECT * FROM items WHERE id = 5');
 check($i['collection_id'] == 1 && $i['kind'] === 'lego' && $i['identifier'] === '75347-1' && $i['title'] === 'TIE Bomber'
     && $i['creator'] === null && (int)$i['year'] === 2023 && $i['image_url'] === 'https://img/1.jpg'
@@ -238,7 +261,7 @@ echo "Fresh install\n";
 $fresh = $tmp . '/fresh.db';
 $out = openWithApp($fresh);
 $db = db($fresh);
-check($out === 'opened' && (int)val($db, 'PRAGMA user_version') === 3, 'a new database starts at version 3');
+check($out === 'opened' && (int)val($db, 'PRAGMA user_version') === 4, 'a new database starts at version 4');
 check(in_array('items', tables($db), true) && !in_array('sets', tables($db), true), 'with items and no sets table');
 check(glob($tmp . '/fresh.v*-backup-*.db') === [], 'and no backup, since there was nothing to keep');
 $db = null;
@@ -252,7 +275,7 @@ if (isset($argv[1])) {
     $src = null;
     $r = db($real);
     $counts = [];
-    foreach (['collections', 'users', 'collection_members', 'locations', 'capture_sessions', 'capture_items', 'sets',
+    foreach (['collections', 'users', 'collection_members', 'capture_sessions', 'capture_items', 'sets',
                  'set_cache', 'upc_cache', 'barcode_map', 'themes'] as $tb) {
         $counts[$tb] = in_array($tb, tables($r), true) ? (int)val($r, "SELECT COUNT(*) FROM $tb") : 0;
     }

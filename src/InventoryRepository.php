@@ -139,7 +139,7 @@ final class InventoryRepository
         return (int)$this->db->lastInsertId();
     }
 
-    /** Write a lookup result (the Resolver's shape) onto a staged item. */
+    /** Write a lookup result (the shared record shape (see LookupSource)) onto a staged item. */
     public function resolveStaged(int $id, array $r): void
     {
         $st = $this->db->prepare(
@@ -215,14 +215,19 @@ final class InventoryRepository
             $added = 0; $updated = 0; $skipped = 0; $ids = [];
             $seen = []; // merge two staged rows that resolved to the same item
             foreach ($rows as $r) {
-                if ($r['status'] !== 'found' || empty($r['identifier'])) {
+                $hasId = ($r['identifier'] ?? '') !== '';
+                if ($r['status'] !== 'found' || (!$hasId && ($r['title'] ?? '') === '')) {
                     $skipped++;
                     continue;
                 }
                 $qty = (int)$r['qty'];
                 $barcode = $r['input_type'] === 'barcode' ? $r['item_key'] : null;
-                $find->execute([':n' => $r['identifier'], ':c' => $this->cid]);
-                $existing = $find->fetchColumn();
+                // A hand-filled card has no identifier, so it is always a new card.
+                $existing = false;
+                if ($hasId) {
+                    $find->execute([':n' => $r['identifier'], ':c' => $this->cid]);
+                    $existing = $find->fetchColumn();
+                }
                 if ($existing === false) {
                     if ($qty < 1) { $skipped++; continue; }
                     $ins->execute([
@@ -276,7 +281,7 @@ final class InventoryRepository
         return $row;
     }
 
-    /** @param array|null $data the found record in the Resolver's shape; null for a miss */
+    /** @param array|null $data the found record in the shared record shape (see LookupSource); null for a miss */
     public function putLookupCache(string $kind, string $key, ?array $data, ?string $raw): void
     {
         $st = $this->db->prepare(
@@ -370,7 +375,7 @@ final class InventoryRepository
         return $st->fetch() ?: null;
     }
 
-    /** An item's details as stored in the catalog, in the Resolver's shape. */
+    /** An item's details as stored in the catalog, in the shared record shape (see LookupSource). */
     public function catalogRecord(string $identifier)
     {
         $st = $this->db->prepare('SELECT identifier, title, creator, year, image_url, details FROM items WHERE identifier = :n AND collection_id = :c');
@@ -389,11 +394,35 @@ final class InventoryRepository
         'name'   => 's.title COLLATE NOCASE ASC',
         'number' => "CAST(s.identifier AS INTEGER) ASC, s.identifier ASC",
         'year'   => 's.year IS NULL, s.year DESC, s.title COLLATE NOCASE',
-        'theme'  => "json_extract(s.details, '$.theme') IS NULL, json_extract(s.details, '$.theme') COLLATE NOCASE, s.year DESC, s.title COLLATE NOCASE",
-        'pieces' => "json_extract(s.details, '$.num_parts') IS NULL, json_extract(s.details, '$.num_parts') DESC",
     ];
 
-    public function listItems(string $location, string $theme, string $q, string $sort, int $offset): array
+    /** SQL for one of the kind's detail fields. Keys are checked against the definition's pattern. */
+    private static function field(string $key): string
+    {
+        if (!preg_match(Kinds::FIELD_KEY, $key)) {
+            throw new InvalidArgumentException('Bad field key.');
+        }
+        return "json_extract(s.details, '$." . $key . "')";
+    }
+
+    private function orderBy(string $sort): string
+    {
+        if (isset(self::SORTS[$sort])) {
+            return self::SORTS[$sort];
+        }
+        $f = Kinds::fields($this->kind(), 'sort')[$sort] ?? null;
+        if ($f === null) {
+            return self::SORTS['recent'];
+        }
+        $x = self::field($sort);
+        $nocase = $f['type'] === 'int' ? '' : ' COLLATE NOCASE';
+        return $f['sort'] === 'desc'
+            ? "$x IS NULL, $x$nocase DESC, s.title COLLATE NOCASE"
+            : "$x IS NULL, $x$nocase ASC, s.year DESC, s.title COLLATE NOCASE";
+    }
+
+    /** @param array<string,string> $filters field key => value, for the kind's filterable fields */
+    public function listItems(string $location, array $filters, string $q, string $sort, int $offset): array
     {
         $where = ['s.collection_id = :cid'];
         $p = [':cid' => $this->cid];
@@ -403,9 +432,14 @@ final class InventoryRepository
             $where[] = 's.location_id = :loc';
             $p[':loc'] = (int)$location;
         }
-        if ($theme !== '') {
-            $where[] = "json_extract(s.details, '$.theme') = :theme";
-            $p[':theme'] = $theme;
+        $i = 0;
+        foreach (Kinds::fields($this->kind(), 'filter') as $key => $f) {
+            $v = $filters[$key] ?? '';
+            if (is_string($v) && $v !== '') {
+                $where[] = self::field($key) . " = :f$i";
+                $p[":f$i"] = $v;
+                $i++;
+            }
         }
         if ($q !== '') {
             $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $q) . '%';
@@ -415,7 +449,7 @@ final class InventoryRepository
             $p[':q1'] = $p[':q2'] = $p[':q3'] = $p[':q4'] = $p[':q5'] = $like;
         }
         $w = 'WHERE ' . implode(' AND ', $where);
-        $order = self::SORTS[$sort] ?? self::SORTS['recent'];
+        $order = $this->orderBy($sort);
 
         $c = $this->db->prepare("SELECT COUNT(*) FROM items s $w");
         $c->execute($p);
@@ -447,28 +481,39 @@ final class InventoryRepository
         return $st->fetchAll();
     }
 
+    /** items, copies, unassigned, plus a sum (times quantity) for each field the kind totals, e.g. pieces. */
     public function totals(): array
     {
+        $sums = '';
+        foreach (Kinds::fields($this->kind(), 'total') as $key => $f) {
+            $sums .= ', COALESCE(SUM(COALESCE(' . self::field($key) . ', 0) * s.quantity), 0) AS "' . $key . '"';
+        }
         $st = $this->db->prepare(
-            "SELECT COUNT(*) AS items, COALESCE(SUM(quantity),0) AS copies,
-                    COALESCE(SUM(COALESCE(json_extract(details, '$.num_parts'),0) * quantity),0) AS pieces,
-                    COALESCE(SUM(CASE WHEN location_id IS NULL THEN 1 ELSE 0 END),0) AS unassigned
-               FROM items WHERE collection_id = :c"
+            "SELECT COUNT(*) AS items, COALESCE(SUM(s.quantity),0) AS copies,
+                    COALESCE(SUM(CASE WHEN s.location_id IS NULL THEN 1 ELSE 0 END),0) AS unassigned $sums
+               FROM items s WHERE s.collection_id = :c"
         );
         $st->execute([':c' => $this->cid]);
-        $r = $st->fetch();
-        return array_map('intval', $r);
+        return array_map('intval', $st->fetch());
     }
 
-    public function themeList(): array
+    /** For each filterable field: its values in this collection, with counts. */
+    public function filterValues(): array
     {
-        $st = $this->db->prepare(
-            "SELECT json_extract(details, '$.theme') AS theme, COUNT(*) AS item_count FROM items
-              WHERE collection_id = :c AND COALESCE(json_extract(details, '$.theme'), '') <> ''
-              GROUP BY 1 ORDER BY 1 COLLATE NOCASE"
-        );
-        $st->execute([':c' => $this->cid]);
-        return $st->fetchAll();
+        $out = [];
+        foreach (Kinds::fields($this->kind(), 'filter') as $key => $f) {
+            $x = self::field($key);
+            $st = $this->db->prepare(
+                "SELECT $x AS value, COUNT(*) AS item_count FROM items s
+                  WHERE s.collection_id = :c AND COALESCE($x, '') <> ''
+                  GROUP BY 1 ORDER BY 1 COLLATE NOCASE"
+            );
+            $st->execute([':c' => $this->cid]);
+            $out[$key] = array_map(function ($r) {
+                return ['value' => (string)$r['value'], 'item_count' => (int)$r['item_count']];
+            }, $st->fetchAll());
+        }
+        return $out;
     }
 
     public function getItem(int $id)
@@ -549,20 +594,46 @@ final class InventoryRepository
             throw $e;
         }
     }
-
-    /** LEGO columns, in the same order as before items existed, so exports look the same. */
-    public function exportRows(): array
+    /**
+     * The whole collection as spreadsheet rows. Columns follow the kind: its identifier
+     * (if it has one), name, maker (if it has one), year, its fields, then the shared
+     * columns. For LEGO that is exactly the export from before kinds existed.
+     * @return array{header:string[],rows:array[]}
+     */
+    public function export(): array
     {
+        $def = Kinds::get($this->kind());
+        $w = $def['words'];
+        $header = [];
+        $cols = [];
+        if ($w['identifier'] !== null) {
+            $header[] = $w['identifier'];
+            $cols[] = 's.identifier';
+        }
+        $header[] = $w['title'];
+        $cols[] = 's.title';
+        if ($w['creator'] !== null) {
+            $header[] = $w['creator'];
+            $cols[] = 's.creator';
+        }
+        $header[] = 'Year';
+        $cols[] = 's.year';
+        foreach ($def['fields'] as $f) {
+            $header[] = $f['label'];
+            $cols[] = self::field($f['key']);
+        }
+        array_push($header, 'Quantity', 'Location', 'Condition', 'Notes', 'Barcode', 'Added');
+        array_push($cols, 's.quantity', 'l.name', 's.condition', 's.notes', 's.barcode', 's.added_at');
+        $order = $w['identifier'] !== null
+            ? 'CAST(s.identifier AS INTEGER), s.identifier, s.title COLLATE NOCASE'
+            : 's.title COLLATE NOCASE, s.id';
         $st = $this->db->prepare(
-            "SELECT s.identifier AS set_num, s.title AS name, s.year,
-                    json_extract(s.details, '$.theme') AS theme, json_extract(s.details, '$.subtheme') AS subtheme,
-                    json_extract(s.details, '$.num_parts') AS num_parts, s.quantity,
-                    l.name AS location, s.condition, s.notes, s.barcode, s.added_at
+            'SELECT ' . implode(', ', $cols) . '
                FROM items s LEFT JOIN locations l ON l.id = s.location_id
               WHERE s.collection_id = :c
-              ORDER BY CAST(s.identifier AS INTEGER), s.identifier"
+              ORDER BY ' . $order
         );
         $st->execute([':c' => $this->cid]);
-        return $st->fetchAll();
+        return ['header' => $header, 'rows' => $st->fetchAll(PDO::FETCH_NUM)];
     }
 }

@@ -1,16 +1,11 @@
 <?php
 
 /**
- * Turns a normalised key into a catalog record, using the caches first and the
- * outside APIs only on a miss. Throws UpstreamException for failures that
- * must be retried rather than cached.
- *
- * LEGO only for now (Rebrickable + UPCitemdb). Records come back in the shape
- * every kind will share:
- *   identifier, title, creator, year, image_url,
- *   details (LEGO: theme, subtheme, num_parts)
+ * LEGO lookups: set numbers on Rebrickable; box barcodes via learned matches, then
+ * UPCitemdb's retail listing title, then Rebrickable. Caches first, outside APIs
+ * only on a miss. details: theme, subtheme, num_parts.
  */
-final class Resolver
+final class LegoSource implements LookupSource
 {
     const KIND = 'lego';
 
@@ -26,6 +21,12 @@ final class Resolver
         $this->repo = $repo;
         $this->sets = $sets;
         $this->upc = $upc;
+    }
+
+    /** Box barcode, typed set number, or the QR code on LEGO instructions. */
+    public function classify(string $raw): ?array
+    {
+        return Capture::classify($raw);
     }
 
     /**
@@ -90,7 +91,7 @@ final class Resolver
     }
 
     /** The record for a set number (cached, or from Rebrickable), or null for a confirmed miss. */
-    public function record(string $setNum)
+    public function record(string $setNum): ?array
     {
         $c = $this->repo->lookupCache(self::KIND, $setNum);
         if ($c) {

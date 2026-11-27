@@ -1,0 +1,289 @@
+<?php
+
+/**
+ * The kinds of thing this install can catalog. Each kind is a definition file in
+ * kinds/ (plain data: words, card fields, conditions, links) plus, optionally, the
+ * name of a lookup source in src/Sources/ that knows how to read its barcodes and
+ * identifiers. See kinds/README.md.
+ *
+ * TC_KINDS lists the kinds new drawers can be made with; an empty list means every
+ * kind in kinds/. Drawers of a kind that's been switched off keep working.
+ */
+final class Kinds
+{
+    /** @var array<string,array>|null every definition in kinds/, normalised */
+    private static $all = null;
+
+    const FIELD_KEY = '/^[a-z][a-z0-9_]{0,39}$/';
+    const BUILTIN_SORTS = ['recent', 'number', 'name', 'year'];
+
+    /** @return array<string,array> */
+    public static function all(): array
+    {
+        if (self::$all === null) {
+            self::$all = [];
+            foreach (glob(dirname(__DIR__) . '/kinds/*.php') ?: [] as $file) {
+                $def = require $file;
+                if (is_array($def) && isset($def['kind']) && is_string($def['kind'])) {
+                    self::$all[$def['kind']] = self::normalise($def);
+                }
+            }
+            ksort(self::$all);
+        }
+        return self::$all;
+    }
+
+    /** Kinds new drawers can be made with, in a stable order (LEGO first, generic last). */
+    public static function enabled(): array
+    {
+        $on = defined('TC_KINDS') && is_array(TC_KINDS) && TC_KINDS ? TC_KINDS : array_keys(self::all());
+        $out = [];
+        foreach (self::all() as $k => $def) {
+            if (in_array($k, $on, true)) {
+                $out[$k] = $def;
+            }
+        }
+        uksort($out, function ($a, $b) {
+            return [$a === 'generic', $a] <=> [$b === 'generic', $b];
+        });
+        return $out;
+    }
+
+    public static function exists(string $kind): bool
+    {
+        return isset(self::all()[$kind]);
+    }
+
+    /** A kind's definition. An unknown kind is shown as a hand-filled one, so its drawer still opens. */
+    public static function get(string $kind): array
+    {
+        $all = self::all();
+        if (isset($all[$kind])) {
+            return $all[$kind];
+        }
+        $fallback = $all['generic'] ?? self::normalise(['kind' => 'generic']);
+        return ['kind' => $kind, 'name' => ucfirst($kind), 'source' => null] + $fallback;
+    }
+
+    /** The lookup source for a kind's drawer. */
+    public static function source(string $kind, InventoryRepository $repo): LookupSource
+    {
+        $def = self::get($kind);
+        switch ($def['source']) {
+            case 'lego':
+                return new LegoSource($repo, new RebrickableClient(), new UpcClient());
+            default:
+                return new NoSource($def);
+        }
+    }
+
+    /** How an identifier is shown, e.g. LEGO's 75347-1 as 75347. */
+    public static function displayId(string $kind, ?string $identifier): ?string
+    {
+        if ($identifier === null || $identifier === '') {
+            return null;
+        }
+        return self::get($kind)['display_id'] === 'strip_variant' ? Capture::displayNumber($identifier) : $identifier;
+    }
+
+    /** @return string[] allowed condition values, '' (not set) included */
+    public static function conditions(string $kind): array
+    {
+        return array_map('strval', array_keys(self::get($kind)['conditions']));
+    }
+
+    /** Detail fields that can be filtered, sorted or summed, keyed by field key. */
+    public static function fields(string $kind, string $flag = ''): array
+    {
+        $out = [];
+        foreach (self::get($kind)['fields'] as $f) {
+            if ($flag === '' || !empty($f[$flag])) {
+                $out[$f['key']] = $f;
+            }
+        }
+        return $out;
+    }
+
+    /** What the page needs to draw a drawer of this kind. */
+    public static function client(string $kind): array
+    {
+        $def = self::get($kind);
+        $conditions = [];
+        foreach ($def['conditions'] as $value => $label) {
+            $conditions[] = ['value' => (string)$value, 'label' => $label];
+        }
+        $sorts = [];
+        foreach ($def['sorts'] as $s) {
+            $sorts[] = ['value' => $s, 'label' => self::sortLabel($def, $s)];
+        }
+        return [
+            'kind' => $def['kind'],
+            'name' => $def['name'],
+            'has_source' => $def['source'] !== null,
+            'manual' => $def['manual'],
+            'year_min' => $def['year_min'],
+            'words' => $def['words'],
+            'fields' => $def['fields'],
+            'sorts' => $sorts,
+            'conditions' => $conditions,
+            'links' => $def['links'],
+        ];
+    }
+
+    private static function sortLabel(array $def, string $s): string
+    {
+        switch ($s) {
+            case 'recent': return 'Recently added';
+            case 'number': return (string)$def['words']['identifier'];
+            case 'name': return (string)$def['words']['title'];
+            case 'year': return 'Year (newest)';
+        }
+        foreach ($def['fields'] as $f) {
+            if ($f['key'] === $s) {
+                return $f['sort_label'] ?? $f['label'];
+            }
+        }
+        return $s;
+    }
+
+    /** Fill in defaults so the rest of the app can rely on every key being there. */
+    public static function normalise(array $def): array
+    {
+        $words = ($def['words'] ?? []) + [
+            'one' => 'thing', 'many' => 'things', 'copies' => 'copies',
+            'identifier' => null, 'title' => 'Name', 'creator' => null,
+            'scan_hint' => 'Point the camera at a barcode.',
+            'type_placeholder' => 'Type a barcode', 'type_label' => 'Barcode', 'type_hint' => null,
+            'manual_hint' => 'Add a card by hand.',
+            'import' => null, 'import_hint' => '', 'import_example' => '',
+            'fix_placeholder' => 'Number', 'name_placeholder' => 'Name',
+            'needs_identifier' => 'need details', 'wrong_match' => 'Wrong match?',
+            'empty_batch' => 'Nothing scanned yet.', 'search' => 'Search',
+            'location_hint' => 'Locations group things by room, shelf, box or person.',
+            'share_hint' => 'Everyone listed can add, edit and remove things.',
+            'camera_denied' => 'Camera permission was denied. Allow it in your browser settings.',
+            'unreadable' => 'Couldn\'t read that as a barcode.',
+            'no_lookup' => 'Give it a name to keep it.',
+            'bad_identifier' => 'Enter a number this kind can look up.',
+            'not_in_source' => '{id} wasn\'t found. Add a name to keep it anyway.',
+            'merged' => 'That is already in this batch, so the two were combined.',
+        ];
+        $fields = [];
+        foreach ($def['fields'] ?? [] as $f) {
+            $fields[] = $f + [
+                'label' => $f['key'] ?? '', 'type' => 'text', 'filter' => false, 'filter_all' => 'All',
+                'sort' => null, 'sort_label' => null, 'total' => null, 'card' => false, 'path' => false,
+                'unit' => null, 'unit_short' => null,
+            ];
+        }
+        $sorts = $def['sorts'] ?? null;
+        if ($sorts === null) {
+            $sorts = ['recent'];
+            if ($words['identifier'] !== null) {
+                $sorts[] = 'number';
+            }
+            $sorts[] = 'name';
+            $sorts[] = 'year';
+            foreach ($fields as $f) {
+                if ($f['sort'] !== null) {
+                    $sorts[] = $f['key'];
+                }
+            }
+        }
+        return [
+            'kind' => (string)($def['kind'] ?? ''),
+            'name' => (string)($def['name'] ?? ($def['kind'] ?? '')),
+            'source' => $def['source'] ?? null,
+            'manual' => (bool)($def['manual'] ?? false),
+            'display_id' => $def['display_id'] ?? 'as_is',
+            'year_min' => (int)($def['year_min'] ?? 1000),
+            'words' => $words,
+            'fields' => $fields,
+            'sorts' => array_values($sorts),
+            'conditions' => $def['conditions'] ?? ['' => '—'],
+            'links' => $def['links'] ?? [],
+        ];
+    }
+
+    /**
+     * Problems with a raw definition, for tests/kinds_test.php and anyone writing a new kind.
+     * @return string[]
+     */
+    public static function problems(array $def, string $file = ''): array
+    {
+        $p = [];
+        $kind = $def['kind'] ?? null;
+        if (!is_string($kind) || !preg_match('/^[a-z][a-z0-9_]{0,29}$/', $kind)) {
+            $p[] = 'kind must be lower-case letters, digits or _ (max 30)';
+        } elseif ($file !== '' && basename($file, '.php') !== $kind) {
+            $p[] = "file name must match the kind ($kind.php)";
+        }
+        if (!isset($def['name']) || !is_string($def['name']) || $def['name'] === '') {
+            $p[] = 'name is required';
+        }
+        $sources = ['lego'];
+        if (isset($def['source']) && !in_array($def['source'], $sources, true)) {
+            $p[] = 'unknown source "' . $def['source'] . '" (known: ' . implode(', ', $sources) . ', or null)';
+        }
+        if (empty($def['source']) && empty($def['manual'])) {
+            $p[] = 'a kind without a source must allow manual cards (manual => true)';
+        }
+        if (!in_array($def['display_id'] ?? 'as_is', ['as_is', 'strip_variant'], true)) {
+            $p[] = 'display_id must be as_is or strip_variant';
+        }
+        $words = $def['words'] ?? [];
+        foreach (['one', 'many'] as $w) {
+            if (!isset($words[$w]) || !is_string($words[$w]) || $words[$w] === '') {
+                $p[] = "words.$w is required";
+            }
+        }
+        if (!empty($def['source']) && empty($words['identifier'])) {
+            $p[] = 'a kind with a source needs words.identifier';
+        }
+        $keys = [];
+        foreach ($def['fields'] ?? [] as $i => $f) {
+            $k = $f['key'] ?? '';
+            if (!is_string($k) || !preg_match(self::FIELD_KEY, $k)) {
+                $p[] = "fields[$i].key must be lower-case letters, digits or _";
+                continue;
+            }
+            if (in_array($k, $keys, true) || in_array($k, self::BUILTIN_SORTS, true)) {
+                $p[] = "fields[$i].key \"$k\" is used twice or clashes with a built-in name";
+            }
+            $keys[] = $k;
+            if (empty($f['label'])) {
+                $p[] = "fields[$i].label is required";
+            }
+            if (isset($f['type']) && !in_array($f['type'], ['text', 'int'], true)) {
+                $p[] = "fields[$i].type must be text or int";
+            }
+            if (isset($f['sort']) && !in_array($f['sort'], ['asc', 'desc', null], true)) {
+                $p[] = "fields[$i].sort must be asc, desc or null";
+            }
+            if (!empty($f['total']) && ($f['type'] ?? 'text') !== 'int') {
+                $p[] = "fields[$i] can only be totalled if its type is int";
+            }
+        }
+        foreach ($def['sorts'] ?? [] as $s) {
+            if (!in_array($s, self::BUILTIN_SORTS, true) && !in_array($s, $keys, true)) {
+                $p[] = "sorts: \"$s\" is neither a built-in sort nor a field";
+            }
+        }
+        $cond = $def['conditions'] ?? ['' => '—'];
+        if (!is_array($cond) || !array_key_exists('', $cond)) {
+            $p[] = "conditions must include '' (not set)";
+        } else {
+            foreach ($cond as $v => $label) {
+                if (!is_string($label) || $label === '' || strlen((string)$v) > 40) {
+                    $p[] = "conditions: \"$v\" needs a label, and values are at most 40 characters";
+                }
+            }
+        }
+        foreach ($def['links'] ?? [] as $i => $l) {
+            if (empty($l['label']) || empty($l['url']) || !preg_match('~^https://~', (string)$l['url'])) {
+                $p[] = "links[$i] needs a label and an https:// url";
+            }
+        }
+        return $p;
+    }
+}

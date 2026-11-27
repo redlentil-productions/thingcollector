@@ -114,6 +114,31 @@ final class Accounts
 
     // ------------------------------------------------------------ collections
 
+    public function collectionKind(int $collectionId): string
+    {
+        $st = $this->db->prepare('SELECT kind FROM collections WHERE id = :c');
+        $st->execute([':c' => $collectionId]);
+        return (string)($st->fetchColumn() ?: 'lego');
+    }
+
+    /** A new drawer of the given kind, owned by this person. Returns its id. */
+    public function createCollection(int $userId, string $email, string $name, string $kind): int
+    {
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare('INSERT INTO collections (name, kind) VALUES (:n, :k)')->execute([':n' => $name, ':k' => $kind]);
+            $cid = (int)$this->db->lastInsertId();
+            $this->db->prepare(
+                "INSERT INTO collection_members (collection_id, email, user_id, role) VALUES (:c, :e, :u, 'owner')"
+            )->execute([':c' => $cid, ':e' => $email, ':u' => $userId]);
+            $this->db->commit();
+            return $cid;
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
     public function memberships(int $userId): array
     {
         $st = $this->db->prepare(

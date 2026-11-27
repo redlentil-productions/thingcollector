@@ -33,10 +33,11 @@ try {
     }
 
     // Validate
-    $c = Capture::classify($raw);
+    $lookup = tc_source($repo);
+    $c = $lookup->classify($raw);
     if ($c === null) {
         $id = $repo->insertStaged($sessionId, $raw, 'barcode', $raw, $source, 'not_found', $qtyIn,
-            'Couldn\'t read that as a box barcode or a set number.');
+            Kinds::get($repo->kind())['words']['unreadable']);
         tc_respond(['ok' => true] + tc_staged_out($repo->staged($id), $repo));
     }
 
@@ -51,14 +52,14 @@ try {
     // Stage as pending, then enrich
     $id = $repo->insertStaged($sessionId, $raw, $c['type'], $c['key'], $source, 'pending', $qtyIn);
     try {
-        $r = tc_resolver($repo)->resolve($c['type'], $c['key']);
+        $r = $lookup->resolve($c['type'], $c['key']);
     } catch (UpstreamException $e) {
         $repo->resolveStaged($id, ['status' => 'error', 'message' => $e->getMessage()]);
         error_log('[ThingCollector] lookup failed: ' . $e->getMessage());
         tc_respond(['ok' => false, 'error' => $e->getMessage()] + tc_staged_out($repo->staged($id), $repo), 502);
     }
 
-    // The same set reached by a different code (typed number, then the box barcode)
+    // The same thing reached by a different code (typed number, then the box barcode)
     if ($r['status'] === 'found') {
         $other = $repo->foundStagedByIdentifier($sessionId, $r['identifier'], $id);
         if ($other) {

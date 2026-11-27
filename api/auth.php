@@ -136,6 +136,28 @@ try {
             $acc->renameCollection($ctx['collection_id'], $name);
             tc_respond(['ok' => true]);
 
+        case 'create_collection':
+            // A new drawer of one of the kinds this install offers. Its creator owns it,
+            // and the browser switches to it.
+            tc_require_method('POST');
+            $ctx = tc_require_auth(false);
+            $in = tc_body();
+            $name = tc_text($in['name'] ?? '', 200);
+            $len = tc_strlen($name);
+            if ($len < 1 || $len > 60) {
+                tc_fail('Drawer names must be 1 to 60 characters.', 400);
+            }
+            $kind = is_string($in['kind'] ?? null) ? $in['kind'] : '';
+            if (!isset(Kinds::enabled()[$kind])) {
+                tc_fail('That kind of drawer isn\'t available here.', 400);
+            }
+            if (count($acc->memberships($ctx['user_id'])) >= 50) {
+                tc_fail('That\'s a lot of drawers. Remove one before adding another.', 409);
+            }
+            $cid = $acc->createCollection($ctx['user_id'], $ctx['email'], $name, $kind);
+            $acc->setSessionCollection($ctx['token_hash'], $cid);
+            tc_respond(['ok' => true, 'collection_id' => $cid]);
+
         default:
             tc_fail('Unknown action.', 404);
     }

@@ -61,53 +61,103 @@ try {
             tc_respond(['ok' => true]);
 
         case 'assign':
-            // Tell the app which set a staged item really is. For a barcode this is
-            // remembered, so the next box with that barcode resolves instantly.
+            // Tell the app what a staged item really is: an identifier to look up (for a
+            // barcode this is remembered, so the next one resolves instantly), or a name
+            // typed by hand, for kinds filled in by hand or a LEGO set Rebrickable doesn't know.
             tc_require_method('POST');
             $in = tc_body();
             $item = $openItem($in['item_id'] ?? null);
-            $c = Capture::classify(tc_text($in['identifier'] ?? '', 20));
-            if ($c === null || $c['type'] !== 'identifier') {
-                tc_fail('Enter a set number like 75347 or 6876-1.', 400);
-            }
             $id = (int)$item['id'];
-            try {
-                $set = tc_resolver($repo)->record($c['key']);
-            } catch (UpstreamException $e) {
-                tc_fail($e->getMessage(), 502, $e);
+            $def = Kinds::get($repo->kind());
+            $words = $def['words'];
+            $lookup = tc_source($repo);
+            $name = tc_text($in['name'] ?? '', 200);
+            $creator = tc_text($in['creator'] ?? '', 200);
+            $year = isset($in['year']) ? (int)$in['year'] : 0;
+            $year = ($year >= $def['year_min'] && $year <= 2100) ? $year : null;
+            $typed = tc_text($in['identifier'] ?? '', 40);
+
+            $rec = null;
+            $identifier = null;
+            if ($typed !== '' && $def['source'] !== null) {
+                $c = $lookup->classify($typed);
+                if ($c === null || $c['type'] !== 'identifier') {
+                    tc_fail($words['bad_identifier'], 400);
+                }
+                $identifier = $c['key'];
+                try {
+                    $rec = $lookup->record($identifier);
+                } catch (UpstreamException $e) {
+                    tc_fail($e->getMessage(), 502, $e);
+                }
+            } elseif (!$def['manual']) {
+                tc_fail($words['bad_identifier'], 400);
             }
 
-            if ($set === null) {
-                $name = tc_text($in['name'] ?? '', 120);
+            if ($rec !== null) {
+                $matchSource = 'user';
+            } else {
                 if ($name === '') {
-                    $repo->resolveStaged($id, ['status' => 'not_found', 'upc_title' => $item['upc_title'],
-                        'message' => 'Set ' . Capture::displayNumber($c['key']) . ' isn\'t in Rebrickable. Add a name to keep it anyway.']);
+                    $msg = $identifier !== null
+                        ? str_replace('{id}', (string)Kinds::displayId($def['kind'], $identifier), $words['not_in_source'])
+                        : $words['no_lookup'];
+                    $repo->resolveStaged($id, ['status' => 'not_found', 'upc_title' => $item['upc_title'], 'message' => $msg]);
                     tc_respond(['ok' => true, 'needs_name' => true] + tc_staged_out($repo->staged($id), $repo));
                 }
-                $year = isset($in['year']) ? (int)$in['year'] : 0;
-                $set = ['identifier' => $c['key'], 'title' => $name, 'year' => ($year >= 1949 && $year <= 2100) ? $year : null, 'details' => []];
+                $rec = ['identifier' => $identifier, 'title' => $name, 'creator' => $creator !== '' ? $creator : null,
+                        'year' => $year, 'details' => []];
                 $matchSource = 'manual';
-            } else {
-                $matchSource = 'user';
             }
 
-            // Learn the barcode either way, so the next box with it resolves instantly.
-            if ($item['input_type'] === 'barcode' && Capture::checksumOk($item['item_key'])) {
-                $repo->putBarcodeMap($item['item_key'], $repo->kind(), $set['identifier'], 'user');
+            if ($identifier !== null) {
+                // Learn the barcode either way, so the next one with it resolves instantly.
+                if ($item['input_type'] === 'barcode' && Capture::checksumOk($item['item_key'])) {
+                    $repo->putBarcodeMap($item['item_key'], $repo->kind(), $identifier, 'user');
+                }
+                // Already in this batch under another code: keep one row. It may be the same
+                // thing, so don't guess at copies; the + button is there for a second one.
+                $other = $repo->foundStagedByIdentifier((int)$item['session_id'], $rec['identifier'], $id);
+                if ($other) {
+                    $repo->deleteStaged($id);
+                    tc_respond(array_merge(tc_staged_out($repo->staged((int)$other['id']), $repo),
+                        ['ok' => true, 'merged_into' => (int)$other['id'], 'removed_item_id' => $id]));
+                }
             }
 
-            // Already in this batch under another code: keep one row. It may be the same
-            // box, so don't guess at copies; the + button is there for a second one.
-            $other = $repo->foundStagedByIdentifier((int)$item['session_id'], $set['identifier'], $id);
-            if ($other) {
-                $repo->deleteStaged($id);
-                tc_respond(array_merge(tc_staged_out($repo->staged((int)$other['id']), $repo),
-                    ['ok' => true, 'merged_into' => (int)$other['id'], 'removed_item_id' => $id]));
-            }
-
-            $repo->resolveStaged($id, $set + ['status' => 'found', 'match_source' => $matchSource, 'upc_title' => $item['upc_title']]);
-            $owned = $repo->ownedItem($set['identifier']);
+            $repo->resolveStaged($id, $rec + ['status' => 'found', 'match_source' => $matchSource, 'upc_title' => $item['upc_title']]);
+            $owned = !empty($rec['identifier']) ? $repo->ownedItem($rec['identifier']) : null;
             $repo->setStagedQty($id, $owned ? 0 : max(1, (int)$item['qty']));
+            tc_respond(['ok' => true] + tc_staged_out($repo->staged($id), $repo));
+
+        case 'add_manual':
+            // A card typed in by hand, for kinds that allow it. It has no identifier, so
+            // it always becomes a new card.
+            tc_require_method('POST');
+            $in = tc_body();
+            $sid = tc_id($in['session_id'] ?? null);
+            if ($sid === null || !$repo->openSession($sid)) {
+                tc_fail('That batch is closed. Reload to start a new one.', 404);
+            }
+            $def = Kinds::get($repo->kind());
+            if (!$def['manual']) {
+                tc_fail('Cards of this kind are found by lookup, not typed in.', 400);
+            }
+            if ($repo->countStaged($sid) >= TC_SESSION_ITEM_LIMIT) {
+                tc_fail('This batch is full (' . TC_SESSION_ITEM_LIMIT . ' items). Commit it and start another.', 409);
+            }
+            $title = tc_text($in['title'] ?? '', 200);
+            if ($title === '') {
+                tc_fail('Give it a name.', 400);
+            }
+            $creator = tc_text($in['creator'] ?? '', 200);
+            $year = isset($in['year']) ? (int)$in['year'] : 0;
+            $qty = max(1, min(99, isset($in['qty']) ? (int)$in['qty'] : 1));
+            $id = $repo->insertStaged($sid, $title, 'identifier', 'manual:' . bin2hex(random_bytes(8)), 'typed', 'pending', $qty);
+            $repo->resolveStaged($id, [
+                'status' => 'found', 'match_source' => 'manual', 'identifier' => null, 'title' => $title,
+                'creator' => $creator !== '' ? $creator : null,
+                'year' => ($year >= $def['year_min'] && $year <= 2100) ? $year : null, 'details' => [],
+            ]);
             tc_respond(['ok' => true] + tc_staged_out($repo->staged($id), $repo));
 
         case 'commit':

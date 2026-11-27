@@ -51,12 +51,18 @@ if (!defined('TC_SCHEMA_PATH')) {
 if (!defined('TC_COOKIE_DOMAIN')) {
     define('TC_COOKIE_DOMAIN', '');
 }
+if (!defined('TC_KINDS')) {
+    define('TC_KINDS', []); // every kind in kinds/
+}
 require_once __DIR__ . '/../src/Database.php';
 require_once __DIR__ . '/../src/Capture.php';
 require_once __DIR__ . '/../src/HttpClient.php';
 require_once __DIR__ . '/../src/RebrickableClient.php';
 require_once __DIR__ . '/../src/UpcClient.php';
-require_once __DIR__ . '/../src/Resolver.php';
+require_once __DIR__ . '/../src/Kinds.php';
+require_once __DIR__ . '/../src/Sources/LookupSource.php';
+require_once __DIR__ . '/../src/Sources/LegoSource.php';
+require_once __DIR__ . '/../src/Sources/NoSource.php';
 require_once __DIR__ . '/../src/InventoryRepository.php';
 require_once __DIR__ . '/../src/GoogleIdToken.php';
 require_once __DIR__ . '/../src/Accounts.php';
@@ -204,6 +210,10 @@ function tc_me(array $ctx, Accounts $acc): array
         'collections' => $acc->memberships($ctx['user_id']),
         'collection_id' => $ctx['collection_id'],
         'role' => $ctx['role'],
+        'kind' => $ctx['collection_id'] !== null ? Kinds::client($acc->collectionKind((int)$ctx['collection_id'])) : null,
+        'kinds' => array_values(array_map(function ($d) {
+            return ['kind' => $d['kind'], 'name' => $d['name']];
+        }, Kinds::enabled())),
     ];
 }
 
@@ -212,28 +222,11 @@ function tc_repo(array $ctx): InventoryRepository
     return new InventoryRepository(Database::connection(), (int)$ctx['collection_id']);
 }
 
-function tc_resolver(InventoryRepository $repo): Resolver
+/** The lookup source for the drawer this repository works on. */
+function tc_source(InventoryRepository $repo): LookupSource
 {
-    return new Resolver($repo, new RebrickableClient(), new UpcClient());
+    return Kinds::source($repo->kind(), $repo);
 }
-/** How an identifier is shown: LEGO drops the "-1" variant suffix (75347-1 -> 75347). */
-function tc_display_id(string $kind, ?string $identifier): ?string
-{
-    if ($identifier === null || $identifier === '') {
-        return null;
-    }
-    return $kind === 'lego' ? Capture::displayNumber($identifier) : $identifier;
-}
-
-/** Allowed condition values for a kind ('' = not set), or null for free text. */
-function tc_conditions(string $kind): ?array
-{
-    $byKind = [
-        'lego' => ['', 'sealed', 'built', 'in_bin', 'partial', 'missing'],
-    ];
-    return $byKind[$kind] ?? null;
-}
-
 /** One shape for a catalog item, used by every endpoint that returns one. */
 function tc_catalog_out(array $row): array
 {
@@ -241,7 +234,7 @@ function tc_catalog_out(array $row): array
         'id' => (int)$row['id'],
         'kind' => $row['kind'],
         'identifier' => $row['identifier'],
-        'display_id' => tc_display_id($row['kind'], $row['identifier']),
+        'display_id' => Kinds::displayId($row['kind'], $row['identifier']),
         'title' => $row['title'],
         'creator' => $row['creator'],
         'year' => $row['year'] !== null ? (int)$row['year'] : null,
@@ -271,7 +264,7 @@ function tc_staged_out(array $row, InventoryRepository $repo): array
         'item_key' => $row['item_key'],
         'kind' => $row['kind'],
         'identifier' => $row['identifier'],
-        'display_id' => tc_display_id($row['kind'], $row['identifier']),
+        'display_id' => Kinds::displayId($row['kind'], $row['identifier']),
         'title' => $row['title'],
         'creator' => $row['creator'],
         'year' => $row['year'] !== null ? (int)$row['year'] : null,

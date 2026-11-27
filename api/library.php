@@ -25,11 +25,16 @@ try {
     switch ($action) {
         case 'items':
             $loc = (string)($_GET['location'] ?? 'all');
-            $theme = tc_text($_GET['theme'] ?? '', 80);
+            $filters = [];
+            foreach ((array)($_GET['f'] ?? []) as $k => $v) {
+                if (is_string($k) && is_string($v)) {
+                    $filters[$k] = tc_text($v, 120);
+                }
+            }
             $q = tc_text($_GET['q'] ?? '', 100);
             $sort = (string)($_GET['sort'] ?? 'recent');
             $offset = max(0, (int)($_GET['offset'] ?? 0));
-            $res = $repo->listItems($loc, $theme, $q, $sort, $offset);
+            $res = $repo->listItems($loc, $filters, $q, $sort, $offset);
             $res['items'] = array_map('tc_catalog_out', $res['items']);
             tc_respond(['ok' => true] + $res);
 
@@ -37,7 +42,7 @@ try {
             tc_respond([
                 'ok' => true,
                 'locations' => $repo->locationsWithCounts(),
-                'themes' => $repo->themeList(),
+                'filters' => (object)$repo->filterValues(),
                 'totals' => $repo->totals(),
             ]);
 
@@ -69,12 +74,11 @@ try {
                 }
             }
             if (array_key_exists('condition', $in)) {
-                $allowed = tc_conditions($current['kind']);
                 $cond = is_string($in['condition']) ? $in['condition'] : '';
-                if ($allowed !== null ? !in_array($cond, $allowed, true) : tc_strlen($cond) > 40) {
+                if (!in_array($cond, Kinds::conditions($current['kind']), true)) {
                     tc_fail('Unknown condition.', 400);
                 }
-                $f['condition'] = $allowed !== null ? $cond : tc_text($cond, 40);
+                $f['condition'] = $cond;
             }
             if (array_key_exists('notes', $in)) {
                 $n = tc_text($in['notes'], 1000);
@@ -126,15 +130,14 @@ try {
 
         case 'export':
             // CSV download of the whole inventory. Not JSON, so it doesn't use the helper.
-            $rows = $repo->exportRows();
+            $export = $repo->export();
             header('Content-Type: text/csv; charset=utf-8');
-            header('Content-Disposition: attachment; filename="lego-inventory-' . gmdate('Y-m-d') . '.csv"');
+            header('Content-Disposition: attachment; filename="' . $repo->kind() . '-inventory-' . gmdate('Y-m-d') . '.csv"');
             header('Cache-Control: no-store');
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF"); // so Excel reads UTF-8 names correctly
-            fputcsv($out, ['Set number', 'Name', 'Year', 'Theme', 'Subtheme', 'Pieces', 'Quantity', 'Location', 'Condition', 'Notes', 'Barcode', 'Added'], ',', '"', '\\');
-            foreach ($rows as $r) {
-                $vals = array_values($r);
+            fputcsv($out, $export['header'], ',', '"', '\\');
+            foreach ($export['rows'] as $vals) {
                 // Keep spreadsheet apps from treating a leading = + - @ as a formula.
                 foreach ($vals as &$v) {
                     if (is_string($v) && $v !== '' && strpos('=+-@', $v[0]) !== false) {

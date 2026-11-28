@@ -135,7 +135,7 @@ try {
             tc_respond(['ok' => true] + tc_staged_out($repo->staged($id), $repo));
 
         case 'search':
-            // Albums matching typed words, for kinds that offer text search (CDs).
+            // Albums matching typed words, for kinds that offer text search (music).
             $lookup = tc_source($repo);
             if (!($lookup instanceof MusicSource)) {
                 tc_fail('This collection can\'t be searched by name.', 400);
@@ -152,13 +152,13 @@ try {
             tc_respond(['ok' => true, 'albums' => $albums]);
 
         case 'releases':
-            // Every release that shares a staged CD's barcode (or of the album picked from a
+            // Every release that shares a staged record's barcode (or of the album picked from a
             // search), likeliest first, so the person can pick another. Served from the cache.
             $item = $openItem($_GET['item_id'] ?? null);
             $lookup = tc_source($repo);
             $key = (string)$item['item_key'];
             if (!($lookup instanceof MusicSource) || ($item['input_type'] !== 'barcode' && strncmp($key, 'group:', 6) !== 0)) {
-                tc_fail('Only scanned or searched CDs have other releases to choose from.', 400);
+                tc_fail('Only scanned or searched music has other releases to choose from.', 400);
             }
             try {
                 $list = $lookup->releasesFor($key);

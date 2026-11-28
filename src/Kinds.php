@@ -74,8 +74,9 @@ final class Kinds
                 return new LegoSource($repo, new RebrickableClient(), new UpcClient());
             case 'books':
                 return new BookSource($repo, new OpenLibraryClient());
-            case 'cds':
-                return new MusicSource($repo, new MusicBrainzClient());
+            case 'music':
+            case 'cds': // the name before vinyl and cassettes
+                return new MusicSource($repo, new MusicBrainzClient(), $def['music_format'] ?? 'CD', $def['words']['one']);
             default:
                 return new NoSource($def);
         }
@@ -210,6 +211,7 @@ final class Kinds
             'source' => $def['source'] ?? null,
             'manual' => (bool)($def['manual'] ?? false),
             'text_search' => !empty($def['source']) && !empty($def['text_search']),
+            'music_format' => in_array($def['source'] ?? null, ['music', 'cds'], true) ? (string)($def['music_format'] ?? 'CD') : null,
             'display_id' => $def['display_id'] ?? 'as_is',
             'year_min' => (int)($def['year_min'] ?? 1000),
             'words' => $words,
@@ -236,9 +238,12 @@ final class Kinds
         if (!isset($def['name']) || !is_string($def['name']) || $def['name'] === '') {
             $p[] = 'name is required';
         }
-        $sources = ['lego', 'books', 'cds'];
+        $sources = ['lego', 'books', 'music', 'cds'];
         if (isset($def['source']) && !in_array($def['source'], $sources, true)) {
             $p[] = 'unknown source "' . $def['source'] . '" (known: ' . implode(', ', $sources) . ', or null)';
+        }
+        if (in_array($def['source'] ?? null, ['music', 'cds'], true) && !in_array($def['music_format'] ?? 'CD', ['CD', 'Vinyl', 'Cassette'], true)) { // the same as MusicSource::FORMATS
+            $p[] = 'music_format must be one of CD, Vinyl, Cassette';
         }
         if (empty($def['source']) && empty($def['manual'])) {
             $p[] = 'a kind without a source must allow manual cards (manual => true)';

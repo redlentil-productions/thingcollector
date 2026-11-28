@@ -39,9 +39,10 @@ return [
 | `kind` | Stored with every collection and card. Never rename it once used. |
 | `name` | What people pick when they start a collection. |
 | `blurb` | Optional. One sentence under the name when choosing a kind, e.g. "Looked up by ISBN from Open Library." |
-| `source` | Lookup source: `lego`, `books`, `cds`, or `null` for none. |
+| `source` | Lookup source: `lego`, `books`, `music` (MusicBrainz), or `null` for none. `cds` is the older name for `music`. |
+| `music_format` | With `source => 'music'`: `CD`, `Vinyl` or `Cassette`, the format chosen when a barcode or album has several releases. |
 | `manual` | `true` lets people type cards in by hand. Required when there's no source. |
-| `text_search` | `true` makes typed words (not a code) search the source by name and offer matches to pick. Needs a source that can search; only `cds` can so far. |
+| `text_search` | `true` makes typed words (not a code) search the source by name and offer matches to pick. Needs a source that can search; only `music` can so far. |
 | `display_id` | `as_is` (default), `strip_variant` to show `75347-1` as `75347`, or `hidden` for long codes nobody reads. |
 | `year_min` | Earliest year accepted when typing a year (default 1000). |
 | `words` | The kind's wording. `one` and `many` are required; everything else has a default. See `lego.php` for the full list. `identifier` (e.g. "Set number") is needed when there's a source; `creator` (e.g. "Artist") adds a maker column. |

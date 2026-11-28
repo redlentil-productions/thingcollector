@@ -82,11 +82,24 @@ final class MusicBrainzClient
     }
 
     /**
-     * Every release of one album (release group), in the shape shape() gives.
+     * Releases of one album (release group), in the shape shape() gives. With a format
+     * (CD, Vinyl, Cassette), only releases with that format are asked for, so an album with
+     * hundreds of releases still finds its few cassettes in one request. If it has none,
+     * or no format is given, the first 100 releases of any format.
      * @throws UpstreamException
      */
-    public function groupReleases(string $groupMbid): array
+    public function groupReleases(string $groupMbid, ?string $format = null): array
     {
+        if ($format !== null && preg_match('/^[A-Za-z]+$/', $format)) {
+            // MusicBrainz matches a format's whole name, and most records are listed by size.
+            $match = $format === 'Vinyl' ? '(vinyl OR "12\" vinyl" OR "10\" vinyl" OR "7\" vinyl")' : $format;
+            $body = $this->get('/release/?' . http_build_query(['query' => 'rgid:' . $groupMbid . ' AND format:' . $match,
+                'limit' => 100, 'fmt' => 'json']));
+            $found = HttpClient::json($body, 'MusicBrainz')['releases'] ?? [];
+            if ($found) {
+                return array_map([self::class, 'shape'], $found);
+            }
+        }
         $body = $this->get('/release?' . http_build_query(['release-group' => $groupMbid, 'inc' => 'artist-credits labels media',
             'limit' => 100, 'fmt' => 'json']), true);
         if ($body === null) {
@@ -210,9 +223,12 @@ final class MusicBrainzClient
         $url = rtrim(TC_MUSICBRAINZ_BASE, '/') . $pathAndQuery;
         $this->wait();
         $res = HttpClient::get($url);
-        if ($res['status'] === 503) {
-            // MusicBrainz is often briefly busy: one more try after a pause, then give up.
-            usleep(1500000);
+        // MusicBrainz is often briefly busy: two more tries, after 1.5 and 3 seconds, then give up.
+        foreach ([1500000, 3000000] as $pause) {
+            if ($res['status'] !== 503) {
+                break;
+            }
+            usleep($pause);
             $this->wait();
             $res = HttpClient::get($url);
         }

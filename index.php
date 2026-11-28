@@ -250,7 +250,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
         <p class="hint" x-show="albumSearch.done && !albumSearch.albums.length" x-text="kd.words.search_none"></p>
         <template x-if="albumSearch.albums.length">
           <div>
-            <p class="hint">Pick the album. Its likeliest CD goes in the batch, and you can change the release there.</p>
+            <p class="hint"><span x-text="'Pick the album. Its likeliest ' + kd.words.one + ' goes in the batch, and you can change the release there.'"></span></p>
             <ul>
               <template x-for="a in albumSearch.albums" :key="a.id">
                 <li><button type="button" @click="pickAlbum(a)"><b x-text="a.title"></b><span x-text="albumLine(a)"></span></button></li>

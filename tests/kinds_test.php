@@ -32,10 +32,22 @@ foreach ($files as $file) {
     $problems = is_array($def) ? Kinds::problems($def, $file) : ['the file must return an array'];
     check($problems === [], basename($file) . ($problems ? ': ' . implode('; ', $problems) : ' is valid'));
 }
-check(array_keys(Kinds::all()) === ['books', 'cds', 'generic', 'lego'], 'all four kinds load');
-check(array_keys(Kinds::enabled()) === ['books', 'cds', 'lego', 'generic'], 'hand-filled kind last in the New collection menu');
+check(array_keys(Kinds::all()) === ['books', 'cassettes', 'cds', 'generic', 'lego', 'vinyl'], 'all six kinds load');
+check(array_keys(Kinds::enabled()) === ['books', 'cassettes', 'cds', 'lego', 'vinyl', 'generic'], 'hand-filled kind last in the New collection menu');
 check(Kinds::displayId('cds', 'fb70321f-78df-30ff-92de-21a4bc9ca16c') === null && array_keys(Kinds::fields('cds', 'total')) === ['tracks'],
     'CDs hide the release ID and total their tracks');
+
+echo "Music kinds\n";
+foreach (['cds' => 'CD', 'vinyl' => 'Vinyl', 'cassettes' => 'Cassette'] as $k => $fmt) {
+    $c = Kinds::client($k);
+    check(Kinds::get($k)['music_format'] === $fmt && $c['has_source'] && $c['manual'] && $c['text_search'] && Kinds::displayId($k, 'fb70321f-78df-30ff-92de-21a4bc9ca16c') === null,
+        "$k: looked up on MusicBrainz as $fmt, searchable by album, can be added by hand");
+}
+check(Kinds::get('lego')['music_format'] === null, 'other kinds have no music format');
+check(Kinds::problems(['kind' => 'tapes', 'name' => 'T', 'source' => 'music', 'music_format' => 'Reel', 'manual' => true,
+    'words' => ['one' => 'x', 'many' => 'xs', 'identifier' => 'ID']]) === ['music_format must be one of CD, Vinyl, Cassette'], 'an unknown music format is caught');
+check(Kinds::problems(['kind' => 'oldcds', 'name' => 'Old', 'source' => 'cds', 'manual' => true,
+    'words' => ['one' => 'x', 'many' => 'xs', 'identifier' => 'ID']]) === [], 'the old source name cds still works');
 
 echo "LEGO reads the same as before kinds existed\n";
 $lego = Kinds::get('lego');
@@ -63,8 +75,8 @@ check($src->classify('Catan') === null && $src->classify('5702017583487') === nu
 check($src->resolve('barcode', '5702017583488')['status'] === 'not_found', 'and never looked up');
 
 echo "Unknown kinds and bad definitions\n";
-$u = Kinds::get('vinyl');
-check($u['kind'] === 'vinyl' && $u['source'] === null && $u['manual'], 'a drawer of an unknown kind still opens, filled in by hand');
+$u = Kinds::get('eight_track');
+check($u['kind'] === 'eight_track' && $u['source'] === null && $u['manual'], 'a drawer of an unknown kind still opens, filled in by hand');
 $bad = Kinds::problems([
     'kind' => 'Bad Kind', 'source' => 'nowhere', 'words' => ['one' => 'x'],
     'fields' => [['key' => 'year'], ['key' => 'n', 'label' => 'N', 'total' => 'n']],

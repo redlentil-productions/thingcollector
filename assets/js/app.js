@@ -315,7 +315,7 @@
         } catch (e) { this.toast(e.message, 'error'); }
         finally { if (s.q === q) s.loading = false; }
       },
-      /** Add the album's likeliest CD to the batch; its row offers the other releases. */
+      /** Add the album's likeliest release in this kind's format to the batch; its row offers the other releases. */
       pickAlbum(a) {
         this.capture('https://musicbrainz.org/release-group/' + a.id, 'typed', 1);
         this.clearAlbumSearch();
@@ -369,7 +369,7 @@
         } catch (e) { this.toast(e.message, 'error'); }
       },
 
-      /** CDs: list the other releases that share this barcode, to pick the right one. */
+      /** Music: list the other releases that share this barcode (or album), to pick the right one. */
       async showReleases(it) {
         if (it.choosing) { it.choosing = false; return; }
         try {

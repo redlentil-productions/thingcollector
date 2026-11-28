@@ -109,5 +109,16 @@ check(count($rels) === 75, 'all 75 releases of the album are read');
 $best = MusicSource::choose($rels, 'US');
 check(stripos((string)$best['details']['format'], 'CD') !== false && $best['title'] === 'Abbey Road', 'the album resolves to a CD release, not vinyl');
 
+echo "Vinyl and cassettes\n";
+check(MusicSource::formatRank('12" Vinyl', 'Vinyl') === 0 && MusicSource::formatRank('Vinyl', 'Vinyl') === 0 && MusicSource::formatRank('7" Vinyl', 'Vinyl') === 0,
+    'any size of vinyl is vinyl');
+check(MusicSource::formatRank('CD', 'CD') === 0 && MusicSource::formatRank('Enhanced CD', 'CD') === 1 && MusicSource::formatRank('CD + DVD', 'CD') === 1
+    && MusicSource::formatRank('Cassette', 'CD') === 2 && MusicSource::formatRank('', 'Vinyl') === 2, 'variants and mixed formats rank after the plain format');
+$v = MusicSource::choose($rels, 'US', 'Vinyl');
+check($v['details']['format'] === '12" Vinyl' && $v['date'] === '1969-10-01', 'a vinyl collection gets the 1969 US LP of Abbey Road');
+$t = MusicSource::choose($rels, 'US', 'Cassette');
+check($t['details']['format'] === 'Cassette', 'a cassette collection gets a cassette');
+check(MusicSource::choose($rels, 'US')['details']['format'] === 'CD', 'CDs are still the default');
+
 echo $failures === 0 ? "\nAll checks passed.\n" : "\n$failures check(s) FAILED.\n";
 exit($failures === 0 ? 0 : 1);

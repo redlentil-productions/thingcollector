@@ -1,34 +1,67 @@
 <?php
 
 /**
- * CDs: a barcode looked up on MusicBrainz. The identifier is the MusicBrainz release
- * ID; details hold label, catalog number, country, format, discs and tracks.
+ * Music on a physical format (CDs, vinyl, cassettes): a barcode looked up on MusicBrainz.
+ * Each kind names its format (music_format: CD, Vinyl or Cassette). The identifier is
+ * the MusicBrainz release ID; details hold label, catalog number, country, format,
+ * discs and tracks.
  *
  * One barcode often belongs to several releases (other countries, reissues). The
- * likeliest is chosen: a CD format, then TC_MUSIC_COUNTRY, then the earliest date.
+ * likeliest is chosen: the kind's format, then TC_MUSIC_COUNTRY, then the earliest date.
  * The person can pick another, and their pick is remembered for that barcode.
  * Every answer is cached: the release list under "barcode:<gtin>", and each release
  * under its ID, so choosing another one needs no request.
  *
  * Typed words search albums (MusicBrainz release groups). Picking one sends its
  * release-group link back as a typed capture; it is staged as the identifier
- * "group:<mbid>" and resolves to that album's likeliest CD, with the others offered
- * the same way as several releases under one barcode (cached under "group:<mbid>").
+ * "group:<mbid>" and resolves to that album's likeliest release in the kind's format,
+ * with the others offered the same way as several releases under one barcode (cached
+ * under "group:<mbid>:<format>").
+ *
+ * MusicBrainz answers are facts about releases, not about a format, so every music kind
+ * shares one cache, kept under the kind name 'cds' from when CDs were the only one.
  */
 final class MusicSource implements LookupSource
 {
-    const KIND = 'cds';
+    const CACHE_KIND = 'cds';
+    const FORMATS = ['CD', 'Vinyl', 'Cassette'];
     const MBID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
 
     /** @var InventoryRepository */
     private $repo;
     /** @var MusicBrainzClient */
     private $mb;
+    /** @var string the format this kind collects: CD, Vinyl or Cassette */
+    private $format;
+    /** @var string the kind's word for one, for messages ("CD", "record", "cassette") */
+    private $one;
 
-    public function __construct(InventoryRepository $repo, MusicBrainzClient $mb)
+    public function __construct(InventoryRepository $repo, MusicBrainzClient $mb, string $format = 'CD', string $one = 'CD')
     {
         $this->repo = $repo;
         $this->mb = $mb;
+        $this->format = in_array($format, self::FORMATS, true) ? $format : 'CD';
+        $this->one = $one;
+    }
+
+    private function country(): string
+    {
+        return defined('TC_MUSIC_COUNTRY') ? (string)TC_MUSIC_COUNTRY : '';
+    }
+
+    /** The chosen release, with a note if it isn't in this kind's format (a CD barcode scanned into vinyl). */
+    private function found(array $best, int $n, string $several, string $single = 'musicbrainz'): array
+    {
+        $rec = self::record_of($best);
+        if (self::formatRank((string)($best['details']['format'] ?? ''), $this->format) === 2) {
+            $fmt = (string)($best['details']['format'] ?? '');
+            return $rec + ['status' => 'found', 'match_source' => 'musicbrainz_several',
+                'upc_title' => ($fmt !== '' ? 'MusicBrainz lists this as ' . $fmt : 'MusicBrainz doesn\'t say what format this is')
+                    . ', not ' . ($this->format === 'CD' ? 'a CD' : strtolower($this->format))];
+        }
+        return $n === 1
+            ? $rec + ['status' => 'found', 'match_source' => $single]
+            : $rec + ['status' => 'found', 'match_source' => 'musicbrainz_several', 'upc_title' => $several];
     }
 
     /** A barcode, a release ID / musicbrainz.org release link, or an album (release-group) link. */
@@ -54,14 +87,11 @@ final class MusicSource implements LookupSource
         if ($type === 'identifier' && strncmp($key, 'group:', 6) === 0) {
             $releases = $this->releasesFor($key);
             if (!$releases) {
-                return ['status' => 'not_found', 'message' => 'MusicBrainz lists no releases of that album. Add the CD by hand.'];
+                return ['status' => 'not_found', 'message' => 'MusicBrainz lists no releases of that album. Add the ' . $this->one . ' by hand.'];
             }
-            $rec = self::record_of(self::choose($releases, defined('TC_MUSIC_COUNTRY') ? (string)TC_MUSIC_COUNTRY : ''));
             $n = count($releases);
-            return $n === 1
-                ? $rec + ['status' => 'found', 'match_source' => 'musicbrainz']
-                : $rec + ['status' => 'found', 'match_source' => 'musicbrainz_several',
-                    'upc_title' => $n . ' ' . (self::hasCds($releases) ? 'CD releases' : 'releases') . ' of this album'];
+            $what = self::hasFormat($releases, $this->format) ? ($this->format === 'CD' ? 'CD' : strtolower($this->format)) . ' releases' : 'releases';
+            return $this->found(self::choose($releases, $this->country(), $this->format), $n, $n . ' ' . $what . ' of this album');
         }
         if ($type === 'identifier') {
             $rec = $this->record($key);
@@ -71,7 +101,7 @@ final class MusicSource implements LookupSource
         }
 
         // A release someone picked for this barcode before.
-        $map = $this->repo->barcodeMap($key, self::KIND);
+        $map = $this->repo->barcodeMap($key, $this->repo->kind());
         if ($map) {
             $rec = $this->record($map['identifier']) ?? $this->repo->catalogRecord($map['identifier']);
             if ($rec !== null) {
@@ -81,7 +111,7 @@ final class MusicSource implements LookupSource
 
         $releases = $this->releases($key);
         if (!$releases) {
-            return ['status' => 'not_found', 'message' => 'MusicBrainz doesn\'t know this barcode. Add the CD by hand.'];
+            return ['status' => 'not_found', 'message' => 'MusicBrainz doesn\'t know this barcode. Add the ' . $this->one . ' by hand.'];
         }
         $n = count($releases);
         $albums = self::albumCount($releases);
@@ -89,16 +119,10 @@ final class MusicSource implements LookupSource
             // Different albums under one barcode (a data mistake, or a reused code): don't guess.
             return ['status' => 'not_found', 'match_source' => 'musicbrainz_several',
                 'upc_title' => $albums . ' different albums share this barcode on MusicBrainz',
-                'message' => 'Pick yours from the list, or add the CD by hand.'];
+                'message' => 'Pick yours from the list, or add the ' . $this->one . ' by hand.'];
         }
-        $best = self::choose($releases, defined('TC_MUSIC_COUNTRY') ? (string)TC_MUSIC_COUNTRY : '');
-        $rec = self::record_of($best);
-        if ($n === 1) {
-            return $rec + ['status' => 'found', 'match_source' => 'musicbrainz'];
-        }
-        // upc_title carries the note for the batch ("1 of 11 releases…"); the page offers the others.
-        return $rec + ['status' => 'found', 'match_source' => 'musicbrainz_several',
-            'upc_title' => $n . ' releases share this barcode'];
+        // upc_title carries the note for the batch ("11 releases share…"); the page offers the others.
+        return $this->found(self::choose($releases, $this->country(), $this->format), $n, $n . ' releases share this barcode');
     }
 
     public function record(string $mbid): ?array
@@ -106,7 +130,7 @@ final class MusicSource implements LookupSource
         if (!preg_match(self::MBID, $mbid)) {
             return null;
         }
-        $c = $this->repo->lookupCache(self::KIND, $mbid);
+        $c = $this->repo->lookupCache(self::CACHE_KIND, $mbid);
         if ($c) {
             if ((int)$c['found'] !== 1) {
                 return null;
@@ -118,11 +142,11 @@ final class MusicSource implements LookupSource
         }
         $r = $this->mb->release($mbid); // throws on failure; nothing cached
         if ($r === null) {
-            $this->repo->putLookupCache(self::KIND, $mbid, null, null);
+            $this->repo->putLookupCache(self::CACHE_KIND, $mbid, null, null);
             return null;
         }
         $rec = self::record_of($r);
-        $this->repo->putLookupCache(self::KIND, $mbid, $rec, null);
+        $this->repo->putLookupCache(self::CACHE_KIND, $mbid, $rec, null);
         return $rec;
     }
 
@@ -132,30 +156,37 @@ final class MusicSource implements LookupSource
      */
     public function releases(string $gtin13): array
     {
-        $c = $this->repo->lookupCache(self::KIND, 'barcode:' . $gtin13);
+        $c = $this->repo->lookupCache(self::CACHE_KIND, 'barcode:' . $gtin13);
         if ($c) {
             $d = json_decode((string)$c['data_json'], true);
             $list = (int)$c['found'] === 1 && is_array($d) ? ($d['releases'] ?? []) : [];
         } else {
             $res = $this->mb->search($gtin13); // throws on failure; nothing cached
             $list = $res['releases'];
-            $this->repo->putLookupCache(self::KIND, 'barcode:' . $gtin13, $list ? ['releases' => $list] : null, $res['raw_json']);
+            $this->repo->putLookupCache(self::CACHE_KIND, 'barcode:' . $gtin13, $list ? ['releases' => $list] : null, $res['raw_json']);
             foreach ($list as $r) {
-                if (!$this->repo->lookupCache(self::KIND, $r['identifier'])) {
-                    $this->repo->putLookupCache(self::KIND, $r['identifier'], self::record_of($r), null);
+                if (!$this->repo->lookupCache(self::CACHE_KIND, $r['identifier'])) {
+                    $this->repo->putLookupCache(self::CACHE_KIND, $r['identifier'], self::record_of($r), null);
                 }
             }
         }
-        $country = defined('TC_MUSIC_COUNTRY') ? (string)TC_MUSIC_COUNTRY : '';
-        usort($list, function ($a, $b) use ($country) {
-            return self::rank($a, $country) <=> self::rank($b, $country);
+        return $this->sorted($list);
+    }
+
+    private function sorted(array $list): array
+    {
+        $country = $this->country();
+        $format = $this->format;
+        usort($list, function ($a, $b) use ($country, $format) {
+            return self::rank($a, $country, $format) <=> self::rank($b, $country, $format);
         });
         return $list;
     }
 
     /**
-     * The releases to choose between for a staged CD: those sharing its barcode, or the
-     * releases of the album picked from a search ("group:<mbid>"; CDs only, if it has any).
+     * The releases to choose between for a staged item: those sharing its barcode, or the
+     * releases of the album picked from a search ("group:<mbid>"; only the kind's format,
+     * if it has any).
      */
     public function releasesFor(string $key): array
     {
@@ -166,29 +197,28 @@ final class MusicSource implements LookupSource
         if (!preg_match(self::MBID, $mbid)) {
             return [];
         }
-        $c = $this->repo->lookupCache(self::KIND, $key);
+        // Cached per format: a vinyl collection asks MusicBrainz for the album's vinyl only.
+        $cacheKey = $key . ':' . $this->format;
+        $c = $this->repo->lookupCache(self::CACHE_KIND, $cacheKey);
         if ($c) {
             $d = json_decode((string)$c['data_json'], true);
             $list = (int)$c['found'] === 1 && is_array($d) ? ($d['releases'] ?? []) : [];
         } else {
-            $list = $this->mb->groupReleases($mbid); // throws on failure; nothing cached
-            $this->repo->putLookupCache(self::KIND, $key, $list ? ['releases' => $list] : null, null);
+            $list = $this->mb->groupReleases($mbid, $this->format); // throws on failure; nothing cached
+            $this->repo->putLookupCache(self::CACHE_KIND, $cacheKey, $list ? ['releases' => $list] : null, null);
             foreach ($list as $r) {
-                if (!$this->repo->lookupCache(self::KIND, $r['identifier'])) {
-                    $this->repo->putLookupCache(self::KIND, $r['identifier'], self::record_of($r), null);
+                if (!$this->repo->lookupCache(self::CACHE_KIND, $r['identifier'])) {
+                    $this->repo->putLookupCache(self::CACHE_KIND, $r['identifier'], self::record_of($r), null);
                 }
             }
         }
-        if (self::hasCds($list)) {
-            $list = array_values(array_filter($list, function ($r) {
-                return stripos((string)($r['details']['format'] ?? ''), 'CD') !== false;
+        if (self::hasFormat($list, $this->format)) {
+            $format = $this->format;
+            $list = array_values(array_filter($list, function ($r) use ($format) {
+                return self::formatRank((string)($r['details']['format'] ?? ''), $format) < 2;
             }));
         }
-        $country = defined('TC_MUSIC_COUNTRY') ? (string)TC_MUSIC_COUNTRY : '';
-        usort($list, function ($a, $b) use ($country) {
-            return self::rank($a, $country) <=> self::rank($b, $country);
-        });
-        return $list;
+        return $this->sorted($list);
     }
 
     /** Albums matching typed words, best first. */
@@ -197,14 +227,26 @@ final class MusicSource implements LookupSource
         return $this->mb->searchAlbums($text);
     }
 
-    private static function hasCds(array $releases): bool
+    private static function hasFormat(array $releases, string $format): bool
     {
         foreach ($releases as $r) {
-            if (stripos((string)($r['details']['format'] ?? ''), 'CD') !== false) {
+            if (self::formatRank((string)($r['details']['format'] ?? ''), $format) < 2) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * How well a release's format ("CD", '12" Vinyl', "CD + DVD") fits the wanted one:
+     * 0 just that (any size of vinyl), 1 that among others or a variant ("Enhanced CD"), 2 not at all.
+     */
+    public static function formatRank(string $format, string $want): int
+    {
+        if (preg_match('/^(?:[\d.]+" )?' . preg_quote($want, '/') . '$/i', $format)) {
+            return 0;
+        }
+        return stripos($format, $want) !== false ? 1 : 2;
     }
 
     /**
@@ -221,19 +263,18 @@ final class MusicSource implements LookupSource
         return count($seen);
     }
 
-    /** The likeliest release: a plain CD, then the preferred country, then the earliest date. */
-    public static function choose(array $releases, string $country): array
+    /** The likeliest release: the wanted format, then the preferred country, then the earliest date. */
+    public static function choose(array $releases, string $country, string $format = 'CD'): array
     {
-        usort($releases, function ($a, $b) use ($country) {
-            return self::rank($a, $country) <=> self::rank($b, $country);
+        usort($releases, function ($a, $b) use ($country, $format) {
+            return self::rank($a, $country, $format) <=> self::rank($b, $country, $format);
         });
         return $releases[0];
     }
 
-    private static function rank(array $r, string $country): array
+    private static function rank(array $r, string $country, string $want): array
     {
-        $format = (string)($r['details']['format'] ?? '');
-        $formatRank = $format === 'CD' ? 0 : (stripos($format, 'CD') !== false ? 1 : 2);
+        $formatRank = self::formatRank((string)($r['details']['format'] ?? ''), $want);
         $countryRank = $country !== '' && strcasecmp((string)($r['details']['country'] ?? ''), $country) === 0 ? 0 : 1;
         // A bare year ("1997") or month sorts after full dates in that year or month: an
         // exact date usually marks the original release, a vague one a club or later edition.

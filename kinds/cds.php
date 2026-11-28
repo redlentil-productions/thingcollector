@@ -1,13 +1,14 @@
 <?php
 /**
- * CDs. Looked up by barcode on MusicBrainz (see src/Sources/MusicSource.php).
+ * CDs. Looked up by barcode, or searched by album, on MusicBrainz (see src/Sources/MusicSource.php).
  * The format of this file is described in kinds/README.md.
  */
 return [
     'kind' => 'cds',
     'name' => 'CDs',
-    'blurb' => 'Disc barcodes matched with MusicBrainz.',
-    'source' => 'cds',
+    'blurb' => 'Disc barcodes or album names, matched with MusicBrainz.',
+    'source' => 'music',
+    'music_format' => 'CD',         // the format chosen when a barcode or album has several
     'manual' => true,               // CDs MusicBrainz doesn't know, or with no barcode
     'text_search' => true,          // typed words search albums by title and artist
     'display_id' => 'hidden',       // the release ID is a long code; cards show label and catalog number

@@ -60,7 +60,7 @@ try {
             $id = tc_id($in['item_id'] ?? null);
             $current = $id !== null ? $repo->getItem($id) : null;
             if (!$current) {
-                tc_fail('That isn\'t in the catalog.', 404);
+                tc_fail('That isn\'t in the inventory.', 404);
             }
             $f = [];
             if (array_key_exists('quantity', $in)) {
@@ -120,7 +120,7 @@ try {
             $in = tc_body();
             $id = tc_id($in['item_id'] ?? null);
             if ($id === null || !$repo->deleteItem($id)) {
-                tc_fail('That isn\'t in the catalog.', 404);
+                tc_fail('That isn\'t in the inventory.', 404);
             }
             tc_respond(['ok' => true]);
 

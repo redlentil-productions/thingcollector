@@ -14,8 +14,10 @@ rules) is the source these tokens came from. Options B and C in that file were r
 ## The idea in one line
 
 A card catalog, drawn flat. The app is a steel cabinet of **drawers** (collections) holding
-white **cards** (items). The metaphor survives as structure and vocabulary, not as texture:
-no wood, brass, paper grain, ruled lines, shadows or gradients.
+white **cards** (items). The metaphor survives as structure, not as texture or wording:
+no wood, brass, paper grain, ruled lines, shadows or gradients. "Drawer" and "card" name
+the visual components in this document; the interface itself says **collection** and
+**inventory** (see Voice).
 
 ## Principles
 
@@ -109,15 +111,15 @@ steel tone or navy, name in 700, one sentence in muted text.
 **Buttons.** Primary: navy fill, white 700 text, 4 px radius, 0.9rem × 1.5rem padding; hover
 goes to ink. Secondary: white fill, navy text, 1 px `--tc-steel-3` border. Destructive:
 white fill, `--tc-red-text` text, 1 px red border; filled red only in a confirm dialog.
-Quiet/link: underlined ink text. Buttons say exactly what happens ("Add to catalog",
-"Share drawer", "Delete card").
+Quiet/link: underlined ink text. Buttons say exactly what happens ("Add to inventory",
+"Share collection", "Remove from inventory").
 
 **Inputs.** White, 1 px `--tc-steel-3` border, 4 px radius, 0.7rem padding. Focus: 3 px red
 outline, 3 px offset (same as every focusable element). Labels above in 500 weight; help text
 below in muted small text; errors below in `--tc-red-text`.
 
 **Navigation.** Top bar on steel-0: wordmark left (small white card glyph with red top edge +
-"Thing Collector" in 800), text links right in 500. In the app, the drawer switcher replaces
+"Thing Collector" in 800), text links right in 500. In the app, the collection switcher replaces
 marketing links.
 
 **Bands.** Alternate steel-0 and white sections; navy for one emphasis band per page at most.
@@ -129,12 +131,12 @@ marketing links.
 
 | Screen | Treatment |
 |---|---|
-| Home / your drawers | A grid of drawers (3–4 across on desktop, 2 on phones) on steel-0, with one more drawer, labelled "New drawer", in steel-1. |
-| Inside a drawer | Page title = drawer name; filters as quiet tabs/inputs; items as list cards or a cover grid of white tiles. The drawer's color shows as a thin band under the title. |
+| Home / your collections | Titled "Your collections". A grid of drawers (3–4 across on desktop, 2 on phones) on steel-0, with one more drawer, labelled "New collection", in steel-1. |
+| Inside a collection | Page title = collection name; a link back to "All collections"; the item list is the "Inventory" tab; filters as quiet tabs/inputs; items as list cards or a cover grid of white tiles. The drawer's color shows as a thin band under the title. |
 | Item detail | One large catalog card; it slides in from the drawer (see Motion). Edit fields in place on the card. |
 | Scan | Camera view edge to edge, a flat white frame (no glow), and "This batch" below as list cards. A found item gets a red left rule; not found gets a steel-1 rule plus a muted message and a "Type the number" action. |
 | Sharing, settings | White panels on steel-0, plain forms, one primary button per panel. |
-| Empty states | One sentence and one action, e.g. "This drawer is empty. Scan something to add the first card." |
+| Empty states | One sentence and one action, e.g. "This collection is empty. Scan something to add it to your inventory." |
 | Errors | Say what happened and what to do, in `--tc-red-text`. No apologies. |
 
 ## Motion
@@ -149,10 +151,11 @@ marketing links.
 
 ## Voice
 
-Plain, sentence case, library vocabulary used lightly: catalog, drawer, card, file it. The
-product is the catalog; scanning is the fastest way in. Name things by what people see
-("drawer", "card"), not by the code ("collection", "item") in the interface. Buttons and their
-confirmations use the same verb ("Add to catalog" → "Added to catalog").
+Plain and sentence case. The interface says **collection** for a drawer and **inventory** for
+what's in it ("Your collections", "New collection", "All collections", the "Inventory" tab,
+"Add to inventory"). Don't use "drawer" or "card" as labels; they are the names of visual
+components only. Scanning is the fastest way in. Buttons and their confirmations use the same
+verb ("Add to inventory" → "Added to inventory").
 
 ## Do and don't
 

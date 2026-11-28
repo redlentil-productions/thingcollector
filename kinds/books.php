@@ -30,7 +30,7 @@ return [
         'wrong_match' => 'Wrong book?',
         'bad_identifier' => 'Enter an ISBN: 10 or 13 digits, from the back cover or copyright page.',
         'not_in_source' => 'Open Library doesn\'t know ISBN {id}. Add the title to keep it anyway.',
-        'empty_batch' => 'Nothing scanned yet. Scanned books wait here until you add them to the catalog, so mistakes are easy to undo.',
+        'empty_batch' => 'Nothing scanned yet. Scanned books wait here until you add them to the inventory, so mistakes are easy to undo.',
         'search' => 'Search title, author, ISBN, publisher, notes',
         'location_hint' => 'Locations group books by room, shelf or person, e.g. “Living room, top shelf”.',
         'share_hint' => 'Everyone listed can scan, edit and remove books. They sign in with the Google account for that email address.',

@@ -165,7 +165,7 @@ final class Kinds
             'identifier' => null, 'title' => 'Name', 'creator' => null,
             'scan_hint' => 'Point the camera at a barcode.',
             'type_placeholder' => 'Type a barcode', 'type_label' => 'Barcode', 'type_hint' => null,
-            'manual_hint' => 'Add a card by hand.',
+            'manual_hint' => 'Add something by hand.',
             'import' => null, 'import_hint' => '', 'import_example' => '',
             'fix_placeholder' => 'Number', 'name_placeholder' => 'Name',
             'needs_identifier' => 'need details', 'wrong_match' => 'Wrong match?',

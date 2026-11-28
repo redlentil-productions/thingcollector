@@ -167,7 +167,7 @@ try {
             }
             $def = Kinds::get($repo->kind());
             if (!$def['manual']) {
-                tc_fail('Cards of this kind are found by lookup, not typed in.', 400);
+                tc_fail('Things of this kind are found by lookup, not typed in.', 400);
             }
             if ($repo->countStaged($sid) >= TC_SESSION_ITEM_LIMIT) {
                 tc_fail('This batch is full (' . TC_SESSION_ITEM_LIMIT . ' items). Commit it and start another.', 409);

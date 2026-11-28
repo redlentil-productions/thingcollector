@@ -16,8 +16,8 @@ php tests/kinds_test.php
 <?php
 return [
     'kind'   => 'boardgames',          // lower-case; the file must be boardgames.php
-    'name'   => 'Board games',         // shown when starting a new drawer
-    'blurb'  => 'Plain cards you fill in yourself.',
+    'name'   => 'Board games',         // shown when starting a new collection
+    'blurb'  => 'Filled in by hand.',
     'source' => null,                  // a lookup source in src/Sources/, or null
     'manual' => true,                  // cards can be filled in by hand
     'words'  => ['one' => 'game', 'many' => 'games', 'copies' => 'copies',
@@ -37,7 +37,7 @@ return [
 | Key | Meaning |
 |---|---|
 | `kind` | Stored with every collection and card. Never rename it once used. |
-| `name` | What people pick when they start a drawer. |
+| `name` | What people pick when they start a collection. |
 | `blurb` | Optional. One sentence under the name when choosing a kind, e.g. "Looked up by ISBN from Open Library." |
 | `source` | Lookup source: `lego`, `books`, `cds`, or `null` for none. |
 | `manual` | `true` lets people type cards in by hand. Required when there's no source. |

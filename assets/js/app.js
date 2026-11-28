@@ -105,7 +105,8 @@
       totals: { items: 0, copies: 0, unassigned: 0 },
       camera: { on: false, error: '', label: '', count: 0, mirrored: false, flash: false },
       inv: { items: [], total: 0, offset: 0, hasMore: false, loading: false, q: '', location: 'all', f: {}, sort: 'recent' },
-      detail: null,
+      detail: null,      // the card being shown; kept after closing so the close can animate
+      detailOpen: false,
       newLoc: { name: '', note: '' },
       editLoc: { id: 0 },
       toasts: [],
@@ -352,10 +353,10 @@
         try {
           var d = await apiPost('api/session.php?action=commit', { session_id: this.sessionId, location_id: this.commitLocation ? parseInt(this.commitLocation, 10) : null });
           var parts = [];
-          if (d.added) parts.push(d.added + ' added');
+          if (d.added) parts.push(d.added + ' new');
           if (d.updated) parts.push(d.updated + ' updated');
           if (d.skipped) parts.push(d.skipped + ' skipped');
-          this.toast('Saved: ' + (parts.join(', ') || 'nothing to change') + '.', 'ok');
+          this.toast(parts.length ? 'Added to inventory: ' + parts.join(', ') + '.' : 'Nothing to add.', 'ok');
           lsSet(ck(LS.session), null);
           await this.newSession();
           this.refreshMeta();
@@ -372,7 +373,7 @@
       },
 
       statusLabel(it) {
-        return { pending: 'Looking up', found: it.in_inventory ? 'Owned' : 'New', not_found: 'Not found', error: 'Failed', duplicate: 'Duplicate' }[it.status] || it.status;
+        return { pending: 'Looking up', found: it.in_inventory ? 'In inventory' : 'New', not_found: 'Not found', error: 'Failed', duplicate: 'Duplicate' }[it.status] || it.status;
       },
       batchCount() { return this.queue.length; },
       pendingCount() { return this.queue.filter(function (q) { return q.status === 'pending'; }).length; },
@@ -503,6 +504,22 @@
       openItem(s) {
         this.detail = Object.assign({}, s, { edit: { quantity: s.quantity, location_id: s.location_id ? String(s.location_id) : '', condition: s.condition || '', notes: s.notes || '',
           title: s.title || '', creator: s.creator || '', year: s.year || '' } });
+        this.detailOpen = true;
+      },
+      closeDetail() { this.detailOpen = false; },
+      /** The catalog card's facts as label/value rows, in the kind's own words. */
+      detailRows(x) {
+        var rows = [], d = x.details || {}, w = this.kd.words;
+        if (w.identifier && x.display_id) rows.push({ label: w.identifier, value: x.display_id });
+        if (w.creator && x.creator) rows.push({ label: w.creator, value: x.creator });
+        if (x.year) rows.push({ label: 'Year', value: String(x.year) });
+        this.kd.fields.forEach(function (f) {
+          var v = d[f.key];
+          if (v === null || v === undefined || v === '') return;
+          rows.push({ label: f.label, value: f.type === 'int' ? Number(v).toLocaleString() : String(v) });
+        });
+        if (x.barcode) rows.push({ label: 'Barcode', value: x.barcode });
+        return rows;
       },
       async saveItem() {
         var d = this.detail; if (!d) return;
@@ -514,7 +531,7 @@
           var r = await apiPost('api/library.php?action=update_item', body);
           var i = this.inv.items.findIndex(function (s) { return s.id === d.id; });
           if (i >= 0) this.inv.items.splice(i, 1, r.item);
-          this.detail = null; this.toast('Saved.', 'ok'); this.refreshMeta();
+          this.detailOpen = false; this.toast('Saved.', 'ok'); this.refreshMeta();
         } catch (e) { this.toast(e.message, 'error'); }
       },
       async deleteCatalogItem(d) {
@@ -523,7 +540,7 @@
           await apiPost('api/library.php?action=delete_item', { item_id: d.id });
           this.inv.items = this.inv.items.filter(function (s) { return s.id !== d.id; });
           this.inv.total = Math.max(0, this.inv.total - 1);
-          this.detail = null; this.refreshMeta();
+          this.detailOpen = false; this.toast('Removed from inventory.', 'ok'); this.refreshMeta();
         } catch (e) { this.toast(e.message, 'error'); }
       },
 

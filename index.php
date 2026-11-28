@@ -53,7 +53,7 @@ if ($auth === null || $auth['collection_id'] === null) {
   <div class="signin-card">
     <span class="mark big" aria-hidden="true"></span>
     <h1>Thing Collector</h1>
-    <p>A card catalog for everything you collect. Scan a barcode and the details fill in, or fill in a card by hand.</p>
+    <p>An inventory of everything you collect. Scan a barcode and the details fill in, or add things by hand.</p>
     <?php if ($problem !== '') : ?><p class="err"><?= h($problem) ?></p><?php endif; ?>
     <?php if ($clientId === '') : ?>
       <p class="err">Sign-in isn’t set up yet. Add a Google client ID and your email address to <code>config.php</code>; the README explains how.</p>
@@ -132,8 +132,8 @@ $me = tc_me($auth, new Accounts(Database::connection()));
 
   <!-- ============================== DRAWERS ============================== -->
   <main x-show="tab==='drawers'" class="drawers">
-    <h1 class="page-title">Your drawers</h1>
-    <p class="lede">Each drawer holds one kind of thing. Open one to see its cards or scan something into it.</p>
+    <h1 class="page-title">Your collections</h1>
+    <p class="lede">Each collection holds one kind of thing. Open one to see its inventory or scan something into it.</p>
     <div class="cabinet">
       <template x-for="(c, i) in me.collections" :key="c.id">
         <button type="button" class="drawer" :class="'fill-' + (i % 3) + (c.id === me.collection_id ? ' current' : '')"
@@ -146,12 +146,12 @@ $me = tc_me($auth, new Accounts(Database::connection()));
       </template>
       <button type="button" class="drawer new" x-show="me.kinds.length > 0" :aria-expanded="newDrawerOpen ? 'true' : 'false'"
               @click="newDrawerOpen = !newDrawerOpen; if (newDrawerOpen) $nextTick(function () { $refs.newDrawerName.focus(); })">
-        <span class="label"><b>New drawer</b></span>
+        <span class="label"><b>New collection</b></span>
       </button>
     </div>
 
     <section class="panel-white new-drawer" x-show="newDrawerOpen" x-transition.opacity.duration.200ms>
-      <h2>New drawer</h2>
+      <h2>New collection</h2>
       <form @submit.prevent="createDrawer()">
         <fieldset class="kind-pick">
           <legend>What goes in it?</legend>
@@ -169,7 +169,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
           <input type="text" x-ref="newDrawerName" x-model="newDrawer.name" maxlength="60" :placeholder="'e.g. ' + newDrawerExample()">
         </label>
         <div class="row">
-          <button class="btn primary" :disabled="!newDrawer.name.trim()">Add drawer</button>
+          <button class="btn primary" :disabled="!newDrawer.name.trim()">Add collection</button>
           <button type="button" class="btn" @click="newDrawerOpen = false">Cancel</button>
         </div>
       </form>
@@ -177,7 +177,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
   </main>
 
   <div class="drawer-head" x-show="tab!=='drawers'">
-    <button class="link back" @click="setTab('drawers')">All drawers</button>
+    <button class="link back" @click="setTab('drawers')">All collections</button>
     <h1 class="page-title" x-text="collectionName()"></h1>
     <div class="drawer-band" :class="'fill-' + (drawerIndex() % 3)"></div>
   </div>
@@ -293,7 +293,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
             </ul>
             <div class="msg" x-show="it.message && it.status!=='found'" x-text="it.message"></div>
             <div class="actions" x-show="it.match_source==='bookland'">
-              <button class="btn small primary" @click="goToBooks()" x-text="booksCollection() ? 'Open ' + booksCollection().name : 'Start a books drawer'"></button>
+              <button class="btn small primary" @click="goToBooks()" x-text="booksCollection() ? 'Open ' + booksCollection().name : 'Start a books collection'"></button>
             </div>
 
             <div class="owned" x-show="it.status==='found' && it.in_inventory">
@@ -336,7 +336,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
     <div class="commit-bar" x-show="queue.length > 0">
       <label>Put in
         <select x-model="commitLocation">
-          <option value="">(no location / leave as is)</option>
+          <option value="">(no location, or leave as is)</option>
           <template x-for="l in locations" :key="l.id"><option :value="String(l.id)" x-text="l.name"></option></template>
         </select>
       </label>
@@ -364,10 +364,15 @@ $me = tc_me($auth, new Accounts(Database::connection()));
       <select x-model="inv.sort" @change="loadItems()" aria-label="Sort">
         <template x-for="s in kd.sorts" :key="s.value"><option :value="s.value" x-text="s.label"></option></template>
       </select>
-      <a class="btn" href="api/library.php?action=export">Export CSV</a>
+      <a class="btn" href="api/library.php?action=export">Export as CSV</a>
     </div>
     <p class="hint" x-text="countText(inv.total)"></p>
-    <p class="empty" x-show="!inv.loading && inv.items.length === 0" x-text="'No ' + kd.words.many + ' here yet.'"></p>
+    <div class="empty" x-show="!inv.loading && inv.items.length === 0">
+      <template x-if="totals.items === 0">
+        <p>This collection is empty. Scan something to add it to your inventory. <button class="btn small primary" @click="setTab('scan')">Scan</button></p>
+      </template>
+      <template x-if="totals.items > 0"><p x-text="'No ' + kd.words.many + ' match. Try another search or filter.'"></p></template>
+    </div>
 
     <div class="grid">
       <template x-for="s in inv.items" :key="s.id">
@@ -388,10 +393,10 @@ $me = tc_me($auth, new Accounts(Database::connection()));
     <p class="hint" x-text="kd.words.location_hint"></p>
     <p class="hint" x-show="me.role==='owner'">Locations are shared by all your collections, so a shelf you add here can hold books and sets alike.</p>
     <p class="hint" x-show="me.role!=='owner'">These are the owner’s locations, shared by their collections. You can add new ones; only the owner can rename or delete them.</p>
-    <form class="row" @submit.prevent="createLocation()">
+    <form class="row panel-white new-loc" @submit.prevent="createLocation()">
       <input type="text" x-model="newLoc.name" maxlength="60" placeholder="New location name">
       <input type="text" x-model="newLoc.note" maxlength="120" placeholder="Note (optional)">
-      <button class="btn primary" :disabled="!newLoc.name.trim()">Add</button>
+      <button class="btn primary" :disabled="!newLoc.name.trim()">Add location</button>
     </form>
     <ul class="loclist">
       <template x-for="l in locations" :key="l.id">
@@ -425,7 +430,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
       <h2>Collection name</h2>
       <form class="row" x-show="me.role==='owner'" @submit.prevent="renameCollection()">
         <input type="text" x-model="share.name" maxlength="60" aria-label="Collection name">
-        <button class="btn primary" :disabled="!share.name.trim() || share.name.trim() === collectionName()">Rename</button>
+        <button class="btn primary" :disabled="!share.name.trim() || share.name.trim() === collectionName()">Rename collection</button>
       </form>
       <p x-show="me.role!=='owner'"><b x-text="collectionName()"></b> <span class="hint">(shared with you)</span></p>
     </section>
@@ -450,41 +455,42 @@ $me = tc_me($auth, new Accounts(Database::connection()));
       </ul>
       <form class="row" x-show="me.role==='owner'" @submit.prevent="addMember()">
         <input type="email" x-model="share.email" placeholder="name@gmail.com" autocomplete="off" aria-label="Email to share with">
-        <button class="btn primary" :disabled="!share.email.trim()">Share</button>
+        <button class="btn primary" :disabled="!share.email.trim()">Share collection</button>
       </form>
       <p class="hint" x-show="me.role==='owner'">Sharing doesn’t send an email. Tell them the address of this page and to sign in with that account.</p>
     </section>
 
     <section class="share-card danger-zone" x-show="me.role==='owner'">
       <h2>Delete this collection</h2>
-      <p class="hint">Removes <b x-text="collectionName()"></b> for good: every card, location and batch in it, and everyone it’s shared with. It can’t be undone. <a href="api/library.php?action=export">Export a CSV</a> first if you might want the list.</p>
+      <p class="hint">Removes <b x-text="collectionName()"></b> for good: its whole inventory and any batch in progress, and everyone it’s shared with. Your locations stay. It can’t be undone. <a href="api/library.php?action=export">Export a CSV</a> first if you might want the list.</p>
       <button class="btn danger" @click="deleteCollection()">Delete collection…</button>
     </section>
 
   </main>
 
 
-  <!-- ============================== ITEM DETAIL ============================== -->
-  <div class="sheet-backdrop" x-show="detail" x-transition.opacity @click.self="detail = null" @keydown.escape.window="detail = null">
-    <div class="sheet" x-show="detail" role="dialog" aria-modal="true">
+  <!-- ============================== CATALOG CARD (item detail) ============================== -->
+  <div class="sheet-backdrop" x-show="detailOpen" x-transition:enter.opacity.duration.300ms x-transition:leave.opacity.duration.300ms
+       @click.self="closeDetail()" @keydown.escape.window="closeDetail()">
+    <article class="catalog-card" x-show="detailOpen" role="dialog" aria-modal="true" aria-labelledby="card-title"
+             x-transition:enter="card-in" x-transition:enter-start="card-out" x-transition:enter-end="card-rest"
+             x-transition:leave="card-away" x-transition:leave-start="card-rest" x-transition:leave-end="card-out">
       <template x-if="detail">
         <div>
-          <button class="x close" @click="detail = null" aria-label="Close">×</button>
-          <div class="sheet-img"><img x-show="detail.image_url" :src="detail.image_url" alt="" @error="$el.style.visibility='hidden'"></div>
-          <h2><span class="num" x-show="detail.display_id" x-text="detail.display_id"></span> <span x-text="detail.title"></span></h2>
-          <p class="meta">
-            <span x-show="kd.words.creator && detail.creator" x-text="detail.creator"></span>
-            <span x-text="pathText(detail)"></span>
-            <span x-show="detail.year" x-text="detail.year"></span>
-            <template x-for="u in unitTexts(detail, false)"><span x-text="u"></span></template>
-          </p>
-          <p class="meta fields" x-show="otherFields(detail).length">
-            <template x-for="f in otherFields(detail)" :key="f.key"><span><span class="hint" x-text="f.label"></span> <span x-text="detail.details[f.key]"></span></span></template>
-          </p>
-          <p class="links" x-show="detail.identifier && kd.links.length">
-            <template x-for="l in kd.links" :key="l.label"><a :href="linkUrl(l, detail)" target="_blank" rel="noopener" x-text="l.label"></a></template>
-          </p>
-          <div class="form">
+          <button class="x close" @click="closeDetail()" aria-label="Close">×</button>
+          <div class="cc-top" :class="{ 'has-cover': detail.image_url }">
+            <div class="cc-cover" x-show="detail.image_url"><img :src="detail.image_url" alt="" @error="$el.parentNode.style.display='none'"></div>
+            <div class="cc-facts">
+              <h2 id="card-title" x-text="detail.title"></h2>
+              <dl class="cc-fields">
+                <template x-for="r in detailRows(detail)" :key="r.label"><div><dt x-text="r.label"></dt><dd x-text="r.value"></dd></div></template>
+              </dl>
+              <p class="links" x-show="detail.identifier && kd.links.length">
+                <template x-for="l in kd.links" :key="l.label"><a :href="linkUrl(l, detail)" target="_blank" rel="noopener" x-text="l.label"></a></template>
+              </p>
+            </div>
+          </div>
+          <form class="cc-edit" @submit.prevent="saveItem()">
             <template x-if="kd.manual && !detail.identifier">
               <div class="form-wide">
                 <label class="wide"><span x-text="kd.words.title"></span> <input type="text" maxlength="200" x-model="detail.edit.title"></label>
@@ -506,17 +512,15 @@ $me = tc_me($auth, new Accounts(Database::connection()));
               </select>
             </label>
             <label class="wide">Notes <textarea rows="3" maxlength="1000" x-model="detail.edit.notes"></textarea></label>
-          </div>
-          <p class="hint" x-show="detail.barcode" x-text="'Barcode ' + detail.barcode"></p>
-          <div class="row end">
-            <button class="btn danger" @click="deleteCatalogItem(detail)">Remove from inventory</button>
-            <button class="btn primary" @click="saveItem()">Save</button>
-          </div>
+            <div class="row cc-actions wide">
+              <button type="button" class="btn danger" @click="deleteCatalogItem(detail)">Remove from inventory</button>
+              <button class="btn primary">Save changes</button>
+            </div>
+          </form>
         </div>
       </template>
-    </div>
+    </article>
   </div>
-
   <div class="toasts">
     <template x-for="t in toasts" :key="t.id">
       <div class="toast" :class="t.kind" x-text="t.text" @click="dismissToast(t.id)"></div>

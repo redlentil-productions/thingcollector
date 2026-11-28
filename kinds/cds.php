@@ -31,7 +31,7 @@ return [
         'wrong_match' => 'Wrong release?',
         'bad_identifier' => 'Paste a MusicBrainz release link, like https://musicbrainz.org/release/….',
         'not_in_source' => 'MusicBrainz has no release with that ID. Add the album name to keep it anyway.',
-        'empty_batch' => 'Nothing scanned yet. Scanned CDs wait here until you add them to the catalog, so mistakes are easy to undo.',
+        'empty_batch' => 'Nothing scanned yet. Scanned CDs wait here until you add them to the inventory, so mistakes are easy to undo.',
         'search' => 'Search album, artist, label, catalog number, notes',
         'location_hint' => 'Locations group CDs by room, shelf, box or person.',
         'share_hint' => 'Everyone listed can scan, edit and remove CDs. They sign in with the Google account for that email address.',

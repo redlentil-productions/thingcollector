@@ -205,7 +205,7 @@ textarea { width: 100%; resize: vertical; }
 .filters .btn { margin-left: auto; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--tc-gap-grid); margin-top: var(--tc-s3); }
 .card {
-  text-align: left; background: var(--tc-white); border: 0; border-left: var(--tc-rule) solid var(--tc-red); border-radius: var(--tc-radius-block);
+  text-align: left; background: var(--tc-white); border: 0; border-top: var(--tc-rule) solid var(--tc-red); border-radius: var(--tc-radius-block);
   padding: var(--tc-s3); font: inherit; color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 3px;
 }
 .card .img { height: 120px; display: flex; align-items: center; justify-content: center; background: var(--tc-steel-0); margin-bottom: var(--tc-s2); overflow: hidden; }

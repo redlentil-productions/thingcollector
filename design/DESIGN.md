@@ -83,7 +83,7 @@ Sentence case everywhere: headings, buttons, labels, tabs.
   text columns.
 - Content width: `min(70rem, 100% - 2.5rem)`.
 - Radius: 0 for drawers, cards, labels, panels; 4 px for buttons, inputs, chips.
-- Rules: 3 px red on labels (left edge) and list cards (left edge); 4 px red on a card's top
+- Rules: 3 px red on labels (left edge), rows in a list such as the scan batch (left edge) and inventory tiles (top edge); 4 px red on a card's top
   edge when it's the open/detail card; 1 px `--tc-steel-1` hairlines on white.
 - Touch targets at least 44 × 44 px.
 
@@ -102,7 +102,7 @@ drawers and anywhere a thing needs a name tag (location chips may reuse it at sm
 gap 0.15rem × 1rem. Cover or photo, when present, sits left of the fields on wide screens and
 above on narrow ones, flat with no border or shadow.
 
-**Card in a list** (items inside a drawer). White row or tile, 3 px red left border, title
+**Card in a list** (items inside a drawer). White tile with a 3 px red top border (a row in a list, like the scan batch, uses a left border instead), title
 700, one line of metadata in `--tc-steel-text`. 8 px between cards.
 
 **Kind tile** (choosing a collection type, or explaining kinds). White, 4 px top border in a

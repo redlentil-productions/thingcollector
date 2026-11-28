@@ -96,6 +96,7 @@
       sessionId: null,
       queue: [],
       typed: '',
+      albumSearch: { q: '', loading: false, done: false, albums: [] },
       importOpen: false,
       importText: '',
       commitLocation: '',
@@ -295,8 +296,35 @@
       submitTyped() {
         var v = this.typed.trim();
         if (!v) return;
+        if (this.kd.text_search && this.isWords(v)) { this.searchAlbums(v); return; }
+        this.clearAlbumSearch();
         this.capture(v, 'typed', 1);
         this.typed = '';
+      },
+      /** Words to search by, rather than a barcode, code or link. */
+      isWords(v) {
+        return /\p{L}/u.test(v) && !/musicbrainz\.org|^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(v);
+      },
+      async searchAlbums(q) {
+        var s = this.albumSearch;
+        s.q = q; s.loading = true; s.done = false; s.albums = [];
+        try {
+          var d = await apiGet('api/session.php?action=search&q=' + encodeURIComponent(q));
+          if (s.q !== q) return; // a newer search was started
+          s.albums = d.albums; s.done = true;
+        } catch (e) { this.toast(e.message, 'error'); }
+        finally { if (s.q === q) s.loading = false; }
+      },
+      /** Add the album's likeliest CD to the batch; its row offers the other releases. */
+      pickAlbum(a) {
+        this.capture('https://musicbrainz.org/release-group/' + a.id, 'typed', 1);
+        this.clearAlbumSearch();
+        this.typed = '';
+      },
+      clearAlbumSearch() { this.albumSearch = { q: '', loading: false, done: false, albums: [] }; },
+      albumLine(a) {
+        return [a.creator, a.year, a.type, a.releases ? a.releases.toLocaleString() + (a.releases === 1 ? ' release' : ' releases') : '']
+          .filter(Boolean).join(' \u00b7 ');
       },
 
       async retry(it) {

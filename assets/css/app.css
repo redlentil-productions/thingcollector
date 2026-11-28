@@ -144,6 +144,15 @@ textarea { width: 100%; resize: vertical; }
 
 .manual { background: var(--tc-white); padding: var(--tc-s4); }
 .manual .row + .hint { margin-top: var(--tc-s2); }
+.album-results { margin-top: var(--tc-s3); }
+.album-results ul { list-style: none; margin: var(--tc-s2) 0; padding: 0; border-top: var(--tc-hairline); }
+.album-results li { border-bottom: var(--tc-hairline); }
+.album-results li button {
+  display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 44px; padding: var(--tc-s2) var(--tc-s3);
+  text-align: left; background: none; border: 0; border-left: var(--tc-rule) solid transparent; font: inherit; color: var(--tc-ink); cursor: pointer;
+}
+.album-results li button:hover, .album-results li button:focus-visible { background: var(--tc-steel-0); border-left-color: var(--tc-red); }
+.album-results li span { font-size: var(--tc-small); color: var(--tc-steel-text); }
 .manual-add { margin-top: var(--tc-s4); padding-top: var(--tc-s3); border-top: var(--tc-hairline); }
 .manual-add .hint { margin-top: 0; }
 .camera-card .cam-off .btn.primary { background: var(--tc-white); border-color: var(--tc-white); color: var(--tc-navy); }

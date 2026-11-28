@@ -134,16 +134,34 @@ try {
             $repo->setStagedQty($id, $owned ? 0 : max(1, (int)$item['qty']));
             tc_respond(['ok' => true] + tc_staged_out($repo->staged($id), $repo));
 
-        case 'releases':
-            // Every release that shares a staged CD's barcode, likeliest first, so the
-            // person can pick another. Served from the cache the scan filled in.
-            $item = $openItem($_GET['item_id'] ?? null);
+        case 'search':
+            // Albums matching typed words, for kinds that offer text search (CDs).
             $lookup = tc_source($repo);
-            if (!($lookup instanceof MusicSource) || $item['input_type'] !== 'barcode') {
-                tc_fail('Only scanned CDs have other releases to choose from.', 400);
+            if (!($lookup instanceof MusicSource)) {
+                tc_fail('This collection can\'t be searched by name.', 400);
+            }
+            $q = tc_text($_GET['q'] ?? '', 200);
+            if (!MusicBrainzClient::words($q)) {
+                tc_fail('Type some words from the album or artist.', 400);
             }
             try {
-                $list = $lookup->releases((string)$item['item_key']);
+                $albums = $lookup->searchAlbums($q);
+            } catch (UpstreamException $e) {
+                tc_fail($e->getMessage(), 502, $e);
+            }
+            tc_respond(['ok' => true, 'albums' => $albums]);
+
+        case 'releases':
+            // Every release that shares a staged CD's barcode (or of the album picked from a
+            // search), likeliest first, so the person can pick another. Served from the cache.
+            $item = $openItem($_GET['item_id'] ?? null);
+            $lookup = tc_source($repo);
+            $key = (string)$item['item_key'];
+            if (!($lookup instanceof MusicSource) || ($item['input_type'] !== 'barcode' && strncmp($key, 'group:', 6) !== 0)) {
+                tc_fail('Only scanned or searched CDs have other releases to choose from.', 400);
+            }
+            try {
+                $list = $lookup->releasesFor($key);
             } catch (UpstreamException $e) {
                 tc_fail($e->getMessage(), 502, $e);
             }

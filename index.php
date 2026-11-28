@@ -238,11 +238,28 @@ $me = tc_me($auth, new Accounts(Database::connection()));
 
     <section class="manual">
       <form @submit.prevent="submitTyped()" class="row" x-show="kd.has_source">
-        <input type="text" inputmode="numeric" autocomplete="off" x-model="typed"
+        <input type="text" :inputmode="kd.text_search ? 'text' : 'numeric'" autocomplete="off" x-model="typed"
+               @keydown.escape="clearAlbumSearch()"
                :placeholder="kd.words.type_placeholder" :aria-label="kd.words.type_label">
         <button class="btn primary" :disabled="!typed.trim()">Add</button>
       </form>
       <p class="hint" x-show="kd.has_source && kd.words.type_hint" x-text="kd.words.type_hint"></p>
+
+      <div class="album-results" x-show="albumSearch.loading || albumSearch.done" aria-live="polite">
+        <p class="hint" x-show="albumSearch.loading">Searching MusicBrainz…</p>
+        <p class="hint" x-show="albumSearch.done && !albumSearch.albums.length" x-text="kd.words.search_none"></p>
+        <template x-if="albumSearch.albums.length">
+          <div>
+            <p class="hint">Pick the album. Its likeliest CD goes in the batch, and you can change the release there.</p>
+            <ul>
+              <template x-for="a in albumSearch.albums" :key="a.id">
+                <li><button type="button" @click="pickAlbum(a)"><b x-text="a.title"></b><span x-text="albumLine(a)"></span></button></li>
+              </template>
+            </ul>
+          </div>
+        </template>
+        <button type="button" class="link" x-show="!albumSearch.loading" @click="clearAlbumSearch()">Close</button>
+      </div>
 
       <form class="manual-add" x-show="kd.manual" @submit.prevent="addManual()">
         <p class="hint" x-text="kd.words.manual_hint"></p>

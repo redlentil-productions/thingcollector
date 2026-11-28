@@ -57,7 +57,16 @@ check($multi['creator'] === 'Simon & Garfunkel' && $multi['details']['discs'] ==
 echo "Choosing a release\n";
 check(MusicSource::choose($releases, 'US')['identifier'] === 'fb70321f-78df-30ff-92de-21a4bc9ca16c', 'US: the earliest US release (1987-10-20)');
 check(MusicSource::choose($releases, 'GB')['identifier'] === '9e53c190-5621-3848-8ae4-39ad9f7d9ace', 'GB: the 1987 UK release');
-check(MusicSource::choose($releases, '')['details']['country'] === 'CA', 'no preference: the earliest date overall (1987, Canada)');
+check(MusicSource::choose($releases, '')['date'] === '1987-10-20', 'no preference: the earliest exact date (1987-10-20), ahead of one dated only "1987"');
+check(MusicSource::choose([
+    ['identifier' => 'club', 'date' => '1997', 'details' => ['format' => 'CD', 'country' => 'US']],
+    ['identifier' => 'orig', 'date' => '1997-07-01', 'details' => ['format' => 'CD', 'country' => 'US']],
+    ['identifier' => 'month', 'date' => '1997-07', 'details' => ['format' => 'CD', 'country' => 'US']],
+], 'US')['identifier'] === 'orig', 'a full date beats a bare year or month in the same year');
+check(MusicSource::choose([
+    ['identifier' => 'a', 'date' => '1997-07-01', 'details' => ['format' => 'CD', 'country' => 'US', 'label' => 'BMG Direct Marketing, Inc. / Capitol Records']],
+    ['identifier' => 'b', 'date' => '1997-07-01', 'details' => ['format' => 'CD', 'country' => 'US', 'label' => 'Capitol Records']],
+], 'US')['identifier'] === 'b', 'a record-club pressing loses to the regular release');
 $mixed = [
     ['identifier' => 'a', 'date' => '1990', 'details' => ['format' => 'Enhanced CD', 'country' => 'US']],
     ['identifier' => 'b', 'date' => '1999', 'details' => ['format' => 'CD', 'country' => 'DE']],
@@ -78,6 +87,27 @@ check($src->classify('077774644624') === ['type' => 'barcode', 'key' => '0077774
 check($src->classify('https://musicbrainz.org/release/FB70321F-78DF-30FF-92DE-21A4BC9CA16C')
     === ['type' => 'identifier', 'key' => 'fb70321f-78df-30ff-92de-21a4bc9ca16c'], 'a pasted MusicBrainz release link');
 check($src->classify('Abbey Road') === null && $src->classify('077774644625') === null, 'text and bad check digits are refused');
+
+check($src->classify('https://musicbrainz.org/release-group/9162580E-5DF4-32DE-80CC-F45A8D8A9B1D')
+    === ['type' => 'identifier', 'key' => 'group:9162580e-5df4-32de-80cc-f45a8d8a9b1d'], 'an album (release-group) link becomes group:<id>');
+check($src->classify('group:9162580e-5df4-32de-80cc-f45a8d8a9b1d')['key'] === 'group:9162580e-5df4-32de-80cc-f45a8d8a9b1d',
+    'group:<id> reads back the same, so a staged album can be looked up again');
+
+echo "Searching albums by words\n";
+check(MusicBrainzClient::words('  The Beatles: "Abbey Road" (Remastered) AND ') === ['the', 'beatles', 'abbey', 'road', 'remastered'],
+    'words: lower case, query characters and AND/OR/NOT dropped, no repeats');
+check(MusicBrainzClient::words('*** ::') === [], 'nothing left to search for');
+$groups = json_decode(file_get_contents("$fx/musicbrainz-albums-beatles-abbey-road.json"), true)['release-groups'];
+$ranked = MusicBrainzClient::rankAlbums(MusicBrainzClient::words('beatles abbey road'), $groups);
+check($ranked[0]['id'] === '9162580e-5df4-32de-80cc-f45a8d8a9b1d' && $ranked[0]['creator'] === 'The Beatles'
+    && $ranked[0]['title'] === 'Abbey Road' && $ranked[0]['year'] === 1969 && $ranked[0]['type'] === 'Album',
+    'the real Abbey Road ranks first, ahead of oddities whose titles hold every word');
+check(count($ranked) === 8, 'at most 8 albums are offered');
+
+$rels = array_map([MusicBrainzClient::class, 'shape'], json_decode(file_get_contents("$fx/musicbrainz-group-9162580e.json"), true)['releases']);
+check(count($rels) === 75, 'all 75 releases of the album are read');
+$best = MusicSource::choose($rels, 'US');
+check(stripos((string)$best['details']['format'], 'CD') !== false && $best['title'] === 'Abbey Road', 'the album resolves to a CD release, not vinyl');
 
 echo $failures === 0 ? "\nAll checks passed.\n" : "\n$failures check(s) FAILED.\n";
 exit($failures === 0 ? 0 : 1);

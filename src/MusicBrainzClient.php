@@ -42,6 +42,106 @@ final class MusicBrainzClient
     }
 
     /**
+     * Albums (MusicBrainz release groups) matching typed words. Each word must appear in
+     * the title or the artist. MusicBrainz's own ranking favours odd exact titles, so the
+     * answers are re-ranked: every word matched first, then the most-released albums.
+     * @return array<int,array{id:string,title:string,creator:?string,year:?int,type:?string,releases:int}>
+     * @throws UpstreamException
+     */
+    public function searchAlbums(string $text, int $limit = 8): array
+    {
+        $words = self::words($text);
+        if (!$words) {
+            return [];
+        }
+        $parts = [];
+        foreach ($words as $w) {
+            $parts[] = '(releasegroup:' . $w . ' OR artist:' . $w . ')';
+        }
+        $q = implode(' AND ', $parts);
+        $body = $this->get('/release-group/?' . http_build_query(['query' => $q, 'limit' => 25, 'fmt' => 'json']));
+        return self::rankAlbums($words, HttpClient::json($body, 'MusicBrainz')['release-groups'] ?? [], $limit);
+    }
+
+    /** Search answers in the app's shape, best first: every word matched, then most releases. */
+    public static function rankAlbums(array $words, array $groups, int $limit = 8): array
+    {
+        $out = [];
+        foreach ($groups as $i => $g) {
+            $album = self::shapeAlbum($g);
+            $album['_order'] = [-self::wordsMatched($words, $album), -$album['releases'], $i];
+            $out[] = $album;
+        }
+        usort($out, function ($a, $b) {
+            return $a['_order'] <=> $b['_order'];
+        });
+        return array_map(function ($a) {
+            unset($a['_order']);
+            return $a;
+        }, array_slice($out, 0, $limit));
+    }
+
+    /**
+     * Every release of one album (release group), in the shape shape() gives.
+     * @throws UpstreamException
+     */
+    public function groupReleases(string $groupMbid): array
+    {
+        $body = $this->get('/release?' . http_build_query(['release-group' => $groupMbid, 'inc' => 'artist-credits labels media',
+            'limit' => 100, 'fmt' => 'json']), true);
+        if ($body === null) {
+            return [];
+        }
+        $d = HttpClient::json($body, 'MusicBrainz');
+        return array_map([self::class, 'shape'], $d['releases'] ?? []);
+    }
+
+    /** One search answer in the app's shape. */
+    public static function shapeAlbum(array $g): array
+    {
+        $date = (string)($g['first-release-date'] ?? '');
+        return [
+            'id' => (string)$g['id'],
+            'title' => (string)($g['title'] ?? ''),
+            'creator' => self::artist($g['artist-credit'] ?? []),
+            'year' => preg_match('/^(\d{4})/', $date, $m) ? (int)$m[1] : null,
+            'type' => isset($g['primary-type']) ? (string)$g['primary-type'] : null,
+            'releases' => (int)($g['count'] ?? count($g['releases'] ?? [])),
+        ];
+    }
+
+    /** Search words, stripped of the query language's special characters. */
+    public static function words(string $text): array
+    {
+        $clean = preg_replace('#[+\-&|!(){}\[\]^"~*?:\\\\/]+#u', ' ', $text);
+        $words = preg_split('/\s+/u', mb_strtolower(trim((string)$clean)), -1, PREG_SPLIT_NO_EMPTY);
+        return array_slice(array_values(array_unique(array_filter($words, function ($w) {
+            return !in_array($w, ['and', 'or', 'not'], true); // query-language words
+        }))), 0, 10);
+    }
+
+    private static function wordsMatched(array $words, array $album): int
+    {
+        $hay = mb_strtolower($album['title'] . ' ' . (string)$album['creator']);
+        $n = 0;
+        foreach ($words as $w) {
+            if (mb_strpos($hay, $w) !== false) {
+                $n++;
+            }
+        }
+        return $n;
+    }
+
+    private static function artist(array $credits): ?string
+    {
+        $artist = '';
+        foreach ($credits as $c) {
+            $artist .= ($c['name'] ?? ($c['artist']['name'] ?? '')) . ($c['joinphrase'] ?? '');
+        }
+        return $artist !== '' ? $artist : null;
+    }
+
+    /**
      * One release by MusicBrainz ID, or null if there is no such release.
      * @throws UpstreamException
      */
@@ -60,10 +160,7 @@ final class MusicBrainzClient
      */
     public static function shape(array $r): array
     {
-        $artist = '';
-        foreach ($r['artist-credit'] ?? [] as $c) {
-            $artist .= ($c['name'] ?? ($c['artist']['name'] ?? '')) . ($c['joinphrase'] ?? '');
-        }
+        $artist = (string)self::artist($r['artist-credit'] ?? []);
         $media = $r['media'] ?? [];
         $formats = array_values(array_unique(array_filter(array_map(function ($m) {
             return isset($m['format']) ? (string)$m['format'] : '';

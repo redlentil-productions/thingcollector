@@ -1,0 +1,352 @@
+{
+    "release-groups": [
+        {
+            "id": "8104c6ff-a88e-43b0-b9b0-e05a4595ac90",
+            "score": 100,
+            "count": 1,
+            "title": "Enjoy The Beatles!",
+            "first-release-date": "1994-01-01",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "Abbey Road",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "9162580e-5df4-32de-80cc-f45a8d8a9b1d",
+            "score": 95,
+            "count": 75,
+            "title": "Abbey Road",
+            "first-release-date": "1969-09-26",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "99a0636c-e69f-3099-85f1-e6049b24946c",
+            "score": 87,
+            "count": 1,
+            "title": "Abbey Road Companion",
+            "primary-type": "Other",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "42ef6001-3113-440c-ae7c-3667c7351e35",
+            "score": 87,
+            "count": 1,
+            "title": "Abbey Road Remix",
+            "first-release-date": "2012",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "4b65927f-9611-48b2-a9da-61c72055683a",
+            "score": 87,
+            "count": 1,
+            "title": "Abbey Road Interactions",
+            "first-release-date": "2020",
+            "primary-type": "Other",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "a265b37e-9c6e-3c84-9acd-f95b9625988c",
+            "score": 80,
+            "count": 2,
+            "title": "No. 3 Abbey Road NW8",
+            "first-release-date": "1991",
+            "primary-type": "Other",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "06ac1fd4-1a1c-3740-882a-5174d000bb96",
+            "score": 80,
+            "count": 1,
+            "title": "Abbey Road Video Show",
+            "first-release-date": "1999",
+            "primary-type": "Other",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "1624c19c-c4c5-31fd-96fe-b0c77def7a7b",
+            "score": 80,
+            "count": 1,
+            "title": "The Alternate Abbey Road",
+            "first-release-date": "2000",
+            "primary-type": "Other",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "a19fb65c-75de-411c-b148-ac591975f36f",
+            "score": 80,
+            "count": 1,
+            "title": "Abbey Road Working Version",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "486667c7-f2de-476b-835c-6122ca7206c0",
+            "score": 80,
+            "count": 1,
+            "title": "Abbey Road Recording Sessions",
+            "first-release-date": "2000",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "775810ca-d1fc-457d-8da3-4599882c09c1",
+            "score": 80,
+            "count": 1,
+            "title": "Abbey Road Show 1983",
+            "first-release-date": "2011",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "827951f1-205f-4949-8e78-79dc57e20a30",
+            "score": 80,
+            "count": 1,
+            "title": "The Alternate Abbey Road",
+            "first-release-date": "2000",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "5bdb444f-6b03-4e71-82ca-4f33243735b2",
+            "score": 75,
+            "count": 1,
+            "title": "Abbey Road / Hey Jude",
+            "first-release-date": "2000",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "32a5d6a1-ccbb-45e1-acf3-5f44a6b02aaa",
+            "score": 71,
+            "count": 1,
+            "title": "Abbey Road Sessions Back To Basics",
+            "first-release-date": "2006",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "f708da83-326b-4304-b092-020e88bceaa1",
+            "score": 71,
+            "count": 1,
+            "title": "From Get Back To Abbey Road",
+            "first-release-date": "2025",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "a3171d93-986f-38f3-9b8d-ebff75dcadb1",
+            "score": 64,
+            "count": 1,
+            "title": "The Other Way of Crossing: Abbey Road Outtakes",
+            "first-release-date": "2000",
+            "primary-type": "Other",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "8b48335f-e5b5-4787-b116-1e8c9e4853a1",
+            "score": 64,
+            "count": 1,
+            "title": "Studio 2 Sessions at Abbey Road, Vol. 4",
+            "first-release-date": "1995",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "d22cb34e-6bae-3eb3-a93f-7af4ffefe741",
+            "score": 64,
+            "count": 2,
+            "title": "Studio 2 Sessions at Abbey Road, Volume 1",
+            "first-release-date": "1995",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "c6e24d30-90f1-4848-aa40-bd30c06fba51",
+            "score": 64,
+            "count": 1,
+            "title": "Studio 2 Sessions at Abbey Road, Vol. 2",
+            "first-release-date": "1995",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "c9614ce5-1411-4a51-9444-9178cea8a40c",
+            "score": 64,
+            "count": 1,
+            "title": "Studio 2 Sessions at Abbey Road, Vol. 3",
+            "first-release-date": "1995",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "af5c486c-d3c3-3116-804e-3027ac8ff80e",
+            "score": 60,
+            "count": 1,
+            "title": "John Barrett’s Cassette Dubs, Volume 6: “Abbey Road Video Show”",
+            "first-release-date": "1999",
+            "primary-type": "Other",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "ce26b24a-263b-4773-bf31-8e2d19aabd41",
+            "score": 60,
+            "count": 1,
+            "title": "Abbey Road and Beyond: Greatest Hits and Lost Sessions 1962–1966",
+            "first-release-date": "2016",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "3b795cf2-46f4-4a11-8ab5-9fc26e0663a3",
+            "score": 59,
+            "count": 1,
+            "title": "At Abbey Road - Beatles Strictly Instrumental",
+            "first-release-date": "2005",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "Chantal",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "829b2b88-906a-4c19-9e38-d922b685a836",
+            "score": 59,
+            "count": 1,
+            "title": "Abbey Road: A Tribute to The Beatles",
+            "first-release-date": "2009-03-24",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "Various Artists",
+                    "joinphrase": ""
+                }
+            ]
+        },
+        {
+            "id": "8d73bcbe-8cb5-40b4-a926-5c7e6be8808c",
+            "score": 56,
+            "count": 1,
+            "title": "Abbey Road And Beyond (Greatest Hits And Lost Sessions 1962 - 1966)",
+            "first-release-date": "2016",
+            "primary-type": "Album",
+            "artist-credit": [
+                {
+                    "name": "The Beatles",
+                    "joinphrase": ""
+                }
+            ]
+        }
+    ]
+}

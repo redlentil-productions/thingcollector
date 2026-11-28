@@ -9,6 +9,7 @@ return [
     'blurb' => 'Disc barcodes matched with MusicBrainz.',
     'source' => 'cds',
     'manual' => true,               // CDs MusicBrainz doesn't know, or with no barcode
+    'text_search' => true,          // typed words search albums by title and artist
     'display_id' => 'hidden',       // the release ID is a long code; cards show label and catalog number
     'year_min' => 1982,
 
@@ -20,8 +21,8 @@ return [
         'title' => 'Album',
         'creator' => 'Artist',
         'scan_hint' => 'Point the camera at the barcode on the back of the case.',
-        'type_placeholder' => 'Type the barcode, or paste a MusicBrainz release link',
-        'type_label' => 'Barcode or MusicBrainz release',
+        'type_placeholder' => 'Type the barcode, or search by album or artist',
+        'type_label' => 'Barcode, album or artist',
         'type_hint' => null,
         'manual_hint' => 'No barcode, or MusicBrainz doesn’t know it? Add the CD by hand.',
         'import' => null,
@@ -37,6 +38,7 @@ return [
         'share_hint' => 'Everyone listed can scan, edit and remove CDs. They sign in with the Google account for that email address.',
         'camera_denied' => 'Camera permission was denied. Allow it in your browser settings, or type barcodes below.',
         'unreadable' => 'Couldn\'t read that as a barcode or a MusicBrainz release.',
+        'search_none' => 'MusicBrainz found no albums matching that. Try fewer words, or add the CD by hand below.',
         'no_lookup' => 'Give it an album name to keep it.',
         'merged' => 'That CD is already in this batch, so the two were combined. Use + if it’s a second copy.',
     ],

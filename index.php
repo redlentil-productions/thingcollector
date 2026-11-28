@@ -38,16 +38,20 @@ if ($auth === null || $auth['collection_id'] === null) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#c8102e">
+<meta name="theme-color" content="#eef1f4">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Sign in · Thing Collector</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&amp;display=swap">
+<link rel="stylesheet" href="<?= tc_asset('design/tokens.css') ?>">
 <link rel="stylesheet" href="<?= tc_asset('assets/css/app.css') ?>">
 <?php if ($clientId !== '') : ?><script src="https://accounts.google.com/gsi/client" async></script><?php endif; ?>
 </head>
 <body>
 <main class="signin">
   <div class="signin-card">
-    <span class="logo big" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    <span class="mark big" aria-hidden="true"></span>
     <h1>Thing Collector</h1>
     <p>A card catalog for everything you collect. Scan a barcode and the details fill in, or fill in a card by hand.</p>
     <?php if ($problem !== '') : ?><p class="err"><?= h($problem) ?></p><?php endif; ?>
@@ -57,7 +61,7 @@ if ($auth === null || $auth['collection_id'] === null) {
       <div id="g_id_onload" data-client_id="<?= h($clientId) ?>" data-callback="tcSignedIn"
            data-auto_prompt="false" data-context="signin" data-ux_mode="popup"></div>
       <div class="g_id_signin" data-type="standard" data-theme="outline" data-size="large"
-           data-text="signin_with" data-shape="pill" data-logo_alignment="left"></div>
+           data-text="signin_with" data-shape="rectangular" data-logo_alignment="left"></div>
       <p class="err" id="signin-error" hidden></p>
       <?php if ($auth !== null) : ?>
         <p><button class="link" onclick="tcSignOut()">Sign out of <?= h($auth['email']) ?></button></p>
@@ -98,8 +102,12 @@ $me = tc_me($auth, new Accounts(Database::connection()));
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#c8102e">
+<meta name="theme-color" content="#eef1f4">
 <title>Thing Collector</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&amp;display=swap">
+<link rel="stylesheet" href="<?= tc_asset('design/tokens.css') ?>">
 <link rel="stylesheet" href="<?= tc_asset('assets/css/app.css') ?>">
 <meta name="csrf-token" content="<?= h($auth['csrf']) ?>">
 <script>window.TC_ME = <?= json_encode($me, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;</script>
@@ -115,21 +123,65 @@ $me = tc_me($auth, new Accounts(Database::connection()));
 <div class="app" x-data="tcApp()" x-cloak>
 
   <header class="top">
-    <div class="brand">
-      <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      <h1>Thing Collector</h1>
-    </div>
+    <a class="wordmark" href="#" @click.prevent="setTab('drawers')"><span class="mark" aria-hidden="true"></span>Thing Collector</a>
     <div class="account">
-      <select class="collection-pick" x-show="me.collections.length > 1" :value="String(me.collection_id)"
-              @change="switchCollection($event.target.value)" aria-label="Collection">
-        <template x-for="c in me.collections" :key="c.id"><option :value="String(c.id)" x-text="c.name" :selected="c.id === me.collection_id"></option></template>
-      </select>
-      <span class="collection-name" x-show="me.collections.length <= 1" x-text="collectionName()"></span>
       <img class="avatar" x-show="me.user.picture" :src="me.user.picture" alt="" referrerpolicy="no-referrer" @error="$el.style.display='none'">
-      <button class="btn small" @click="signOut()" :title="'Signed in as ' + me.user.email">Sign out</button>
+      <button class="link" @click="signOut()" :title="'Signed in as ' + me.user.email">Sign out</button>
     </div>
   </header>
-  <div class="totals" x-show="totals.items > 0">
+
+  <!-- ============================== DRAWERS ============================== -->
+  <main x-show="tab==='drawers'" class="drawers">
+    <h1 class="page-title">Your drawers</h1>
+    <p class="lede">Each drawer holds one kind of thing. Open one to see its cards or scan something into it.</p>
+    <div class="cabinet">
+      <template x-for="(c, i) in me.collections" :key="c.id">
+        <button type="button" class="drawer" :class="'fill-' + (i % 3) + (c.id === me.collection_id ? ' current' : '')"
+                :aria-current="c.id === me.collection_id ? 'true' : null" @click="openDrawer(c)">
+          <span class="label">
+            <b x-text="c.name"></b>
+            <small x-text="drawerCount(c) + (c.role === 'owner' ? '' : ' · shared with you')"></small>
+          </span>
+        </button>
+      </template>
+      <button type="button" class="drawer new" x-show="me.kinds.length > 0" :aria-expanded="newDrawerOpen ? 'true' : 'false'"
+              @click="newDrawerOpen = !newDrawerOpen; if (newDrawerOpen) $nextTick(function () { $refs.newDrawerName.focus(); })">
+        <span class="label"><b>New drawer</b></span>
+      </button>
+    </div>
+
+    <section class="panel-white new-drawer" x-show="newDrawerOpen" x-transition.opacity.duration.200ms>
+      <h2>New drawer</h2>
+      <form @submit.prevent="createDrawer()">
+        <fieldset class="kind-pick">
+          <legend>What goes in it?</legend>
+          <div class="kind-tiles">
+            <template x-for="k in me.kinds" :key="k.kind">
+              <label class="kind-tile" :class="{ chosen: newDrawer.kind === k.kind }">
+                <input type="radio" name="new-kind" :value="k.kind" x-model="newDrawer.kind">
+                <b x-text="k.name"></b>
+                <span x-show="k.blurb" x-text="k.blurb"></span>
+              </label>
+            </template>
+          </div>
+        </fieldset>
+        <label class="field">Name
+          <input type="text" x-ref="newDrawerName" x-model="newDrawer.name" maxlength="60" :placeholder="'e.g. ' + newDrawerExample()">
+        </label>
+        <div class="row">
+          <button class="btn primary" :disabled="!newDrawer.name.trim()">Add drawer</button>
+          <button type="button" class="btn" @click="newDrawerOpen = false">Cancel</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <div class="drawer-head" x-show="tab!=='drawers'">
+    <button class="link back" @click="setTab('drawers')">All drawers</button>
+    <h1 class="page-title" x-text="collectionName()"></h1>
+    <div class="drawer-band" :class="'fill-' + (drawerIndex() % 3)"></div>
+  </div>
+  <div class="totals" x-show="tab!=='drawers' && totals.items > 0">
     <span><b x-text="totals.items.toLocaleString()"></b> <span x-text="totals.items === 1 ? kd.words.one : kd.words.many"></span></span>
     <span x-show="totals.copies !== totals.items"><b x-text="totals.copies.toLocaleString()"></b> <span x-text="kd.words.copies"></span></span>
     <template x-for="f in kindFields('total')" :key="f.key">
@@ -137,7 +189,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
     </template>
   </div>
 
-  <nav class="tabs" role="tablist">
+  <nav class="tabs" role="tablist" x-show="tab!=='drawers'">
     <button role="tab" :aria-selected="tab==='scan'" @click="setTab('scan')">Scan
       <span class="pill" x-show="batchCount() > 0" x-text="batchCount()"></span></button>
     <button role="tab" :aria-selected="tab==='inventory'" @click="setTab('inventory')">Inventory</button>
@@ -241,7 +293,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
             </ul>
             <div class="msg" x-show="it.message && it.status!=='found'" x-text="it.message"></div>
             <div class="actions" x-show="it.match_source==='bookland'">
-              <button class="btn small primary" @click="goToBooks()" x-text="booksCollection() ? 'Open ' + booksCollection().name : 'Start a books collection'"></button>
+              <button class="btn small primary" @click="goToBooks()" x-text="booksCollection() ? 'Open ' + booksCollection().name : 'Start a books drawer'"></button>
             </div>
 
             <div class="owned" x-show="it.status==='found' && it.in_inventory">
@@ -409,18 +461,8 @@ $me = tc_me($auth, new Accounts(Database::connection()));
       <button class="btn danger" @click="deleteCollection()">Delete collection…</button>
     </section>
 
-    <section class="share-card" x-show="me.kinds.length > 0">
-      <h2>Start another collection</h2>
-      <p class="hint">Each collection holds one kind of thing. Switch between them with the menu at the top.</p>
-      <form class="row" @submit.prevent="createDrawer()">
-        <input type="text" x-model="newDrawer.name" maxlength="60" placeholder="Name, e.g. Board games" aria-label="New collection name">
-        <select x-model="newDrawer.kind" aria-label="Kind of thing">
-          <template x-for="k in me.kinds" :key="k.kind"><option :value="k.kind" x-text="k.name"></option></template>
-        </select>
-        <button class="btn primary" :disabled="!newDrawer.name.trim()">Create</button>
-      </form>
-    </section>
   </main>
+
 
   <!-- ============================== ITEM DETAIL ============================== -->
   <div class="sheet-backdrop" x-show="detail" x-transition.opacity @click.self="detail = null" @keydown.escape.window="detail = null">

@@ -6,6 +6,7 @@
 return [
     'kind' => 'cds',
     'name' => 'CDs',
+    'blurb' => 'Disc barcodes matched with MusicBrainz.',
     'source' => 'cds',
     'manual' => true,               // CDs MusicBrainz doesn't know, or with no barcode
     'display_id' => 'hidden',       // the release ID is a long code; cards show label and catalog number

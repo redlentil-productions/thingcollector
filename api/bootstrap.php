@@ -221,12 +221,16 @@ function tc_me(array $ctx, Accounts $acc): array
 {
     return [
         'user' => ['email' => $ctx['email'], 'name' => $ctx['name'], 'picture' => $ctx['picture']],
-        'collections' => $acc->memberships($ctx['user_id']),
+        // Each drawer with its kind's words, so the drawers screen can say "34 sets".
+        'collections' => array_map(function ($c) {
+            $w = Kinds::get((string)$c['kind'])['words'];
+            return $c + ['one' => $w['one'], 'many' => $w['many']];
+        }, $acc->memberships($ctx['user_id'])),
         'collection_id' => $ctx['collection_id'],
         'role' => $ctx['role'],
         'kind' => $ctx['collection_id'] !== null ? Kinds::client($acc->collectionKind((int)$ctx['collection_id'])) : null,
         'kinds' => array_values(array_map(function ($d) {
-            return ['kind' => $d['kind'], 'name' => $d['name']];
+            return ['kind' => $d['kind'], 'name' => $d['name'], 'blurb' => $d['blurb']];
         }, Kinds::enabled())),
     ];
 }

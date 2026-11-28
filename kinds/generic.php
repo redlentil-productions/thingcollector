@@ -5,7 +5,8 @@
  */
 return [
     'kind' => 'generic',
-    'name' => 'Anything (fill in by hand)',
+    'name' => 'Anything else',
+    'blurb' => 'Plain cards you fill in yourself.',
     'source' => null,
     'manual' => true,
 

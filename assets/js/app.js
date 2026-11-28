@@ -86,11 +86,12 @@
 
   window.tcApp = function () {
     return {
-      tab: 'scan',
+      tab: 'drawers',
       me: ME,
       kd: KD,
       manual: { title: '', creator: '', year: '' },
       newDrawer: { name: '', kind: (ME.kinds[0] || {}).kind || '' },
+      newDrawerOpen: false,
       share: { name: '', email: '', members: [] },
       sessionId: null,
       queue: [],
@@ -112,7 +113,7 @@
       // Alpine calls init() by itself. Don't add x-init too, or everything starts twice.
       async init() {
         var t = lsGet(LS.tab);
-        if (t === 'scan' || t === 'inventory' || t === 'locations' || t === 'sharing') this.tab = t;
+        if (t === 'drawers' || t === 'scan' || t === 'inventory' || t === 'locations' || t === 'sharing') this.tab = t;
         this.commitLocation = lsGet(ck(LS.location)) || '';
         this.share.name = this.collectionName();
         this.startWorker();
@@ -574,6 +575,26 @@
       },
 
       // ---------------------------------------------------------- drawers
+      /** Open a drawer at its cards. Another drawer means switching, which reloads the page. */
+      openDrawer(c) {
+        if (c.id === this.me.collection_id) { this.setTab('inventory'); return; }
+        lsSet(LS.tab, 'inventory');
+        this.switchCollection(c.id);
+      },
+      drawerCount(c) {
+        return c.item_count.toLocaleString() + ' ' + (c.item_count === 1 ? c.one : c.many);
+      },
+      /** Where the open drawer sits on the drawers screen; its fill color follows from that. */
+      drawerIndex() {
+        var id = this.me.collection_id;
+        return Math.max(0, this.me.collections.findIndex(function (c) { return c.id === id; }));
+      },
+      newDrawerExample() {
+        var k = this.newDrawer.kind;
+        if (k === 'generic' || !k) return 'Board games';
+        var d = this.me.kinds.find(function (x) { return x.kind === k; });
+        return d ? d.name : 'Board games';
+      },
       booksCollection() {
         return this.me.collections.find(function (c) { return c.kind === 'books'; }) || null;
       },
@@ -606,6 +627,7 @@
         if (this.camera.on) this.stopCamera();
         try {
           await apiPost('api/auth.php?action=create_collection', { name: n, kind: this.newDrawer.kind });
+          lsSet(LS.tab, 'scan'); // a new drawer opens ready to scan into
           window.location.reload();
         } catch (e) { this.toast(e.message, 'error'); }
       },

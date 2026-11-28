@@ -6,6 +6,7 @@
 return [
     'kind' => 'books',
     'name' => 'Books',
+    'blurb' => 'Looked up by ISBN from Open Library.',
     'source' => 'books',
     'manual' => true,               // old books without an ISBN, or ones Open Library doesn't know
     'year_min' => 1450,

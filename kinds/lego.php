@@ -7,6 +7,7 @@
 return [
     'kind' => 'lego',
     'name' => 'LEGO',
+    'blurb' => 'Box barcodes or set numbers, matched with Rebrickable.',
     'source' => 'lego',
     'manual' => false,
     'display_id' => 'strip_variant', // 75347-1 is shown as 75347

@@ -204,6 +204,7 @@ final class Kinds
         return [
             'kind' => (string)($def['kind'] ?? ''),
             'name' => (string)($def['name'] ?? ($def['kind'] ?? '')),
+            'blurb' => isset($def['blurb']) ? (string)$def['blurb'] : null,
             'source' => $def['source'] ?? null,
             'manual' => (bool)($def['manual'] ?? false),
             'display_id' => $def['display_id'] ?? 'as_is',

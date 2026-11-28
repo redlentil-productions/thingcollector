@@ -81,31 +81,29 @@ final class Accounts
     }
 
     /**
-     * Make sure an allowlisted person owns a collection. The admin claims the
-     * pre-accounts inventory if nobody owns it yet; everyone else gets a new one.
+     * The admin (first allowlisted address) claims the inventory from before accounts
+     * existed, if nobody owns it yet. Everyone else starts with no collection and picks
+     * a kind for their first one on the collections screen.
      */
-    public function ensureOwnCollection(array $user): void
+    public function claimLegacyInventory(array $user): void
     {
+        if (!self::isAdmin($user['email'])) {
+            return;
+        }
         $st = $this->db->prepare("SELECT 1 FROM collection_members WHERE user_id = :u AND role = 'owner' LIMIT 1");
         $st->execute([':u' => (int)$user['id']]);
         if ($st->fetchColumn()) {
             return;
         }
-        $cid = null;
-        if (self::isAdmin($user['email'])) {
-            $cid = $this->db->query(
-                "SELECT c.id FROM collections c WHERE NOT EXISTS
-                   (SELECT 1 FROM collection_members m WHERE m.collection_id = c.id AND m.role = 'owner')
-                 ORDER BY c.id LIMIT 1"
-            )->fetchColumn();
-            $cid = $cid === false ? null : (int)$cid;
+        $cid = $this->db->query(
+            "SELECT c.id FROM collections c WHERE NOT EXISTS
+               (SELECT 1 FROM collection_members m WHERE m.collection_id = c.id AND m.role = 'owner')
+             ORDER BY c.id LIMIT 1"
+        )->fetchColumn();
+        if ($cid === false) {
+            return;
         }
-        if ($cid === null) {
-            $first = trim(strtok((string)($user['name'] ?: $user['email']), ' @'));
-            $name = ($first !== '' ? $first . '’s' : 'My') . ' LEGO';
-            $this->db->prepare('INSERT INTO collections (name) VALUES (:n)')->execute([':n' => $name]);
-            $cid = (int)$this->db->lastInsertId();
-        }
+        $cid = (int)$cid;
         $this->db->prepare(
             "INSERT INTO collection_members (collection_id, email, user_id, role) VALUES (:c, :e, :u, 'owner')
              ON CONFLICT(collection_id, email) DO UPDATE SET user_id = excluded.user_id, role = 'owner'"
@@ -175,18 +173,58 @@ final class Accounts
         }
     }
 
+    public function user(int $userId): array
+    {
+        $st = $this->db->prepare('SELECT * FROM users WHERE id = :u');
+        $st->execute([':u' => $userId]);
+        return $st->fetch() ?: [];
+    }
+
+    /** The locations this person owns (every collection they own uses them). */
+    public function ownLocations(int $userId): array
+    {
+        $st = $this->db->prepare('SELECT name, note, created_at FROM locations WHERE owner_user_id = :u ORDER BY name COLLATE NOCASE');
+        $st->execute([':u' => $userId]);
+        return $st->fetchAll();
+    }
+
+    /**
+     * Delete an account and everything it owns: collections it owns (with their
+     * inventories, batches and sharing, even when shared), its places in other people's
+     * collections and invitations to its address, its locations and sign-ins.
+     * Lookup caches and learned barcodes are shared facts about products and stay.
+     */
+    public function deleteAccount(int $userId, string $email): void
+    {
+        $this->db->exec('PRAGMA foreign_keys = ON');
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare("DELETE FROM collections WHERE id IN
+                (SELECT collection_id FROM collection_members WHERE user_id = :u AND role = 'owner')")->execute([':u' => $userId]);
+            $this->db->prepare('DELETE FROM collection_members WHERE user_id = :u OR email = :e')->execute([':u' => $userId, ':e' => $email]);
+            $this->db->prepare('DELETE FROM users WHERE id = :u')->execute([':u' => $userId]); // sessions and locations cascade
+            LookupLimits::forget($this->db, $userId);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
     public function memberships(int $userId): array
     {
         $st = $this->db->prepare(
             "SELECT c.id, c.name, c.kind, m.role,
-                    (SELECT COUNT(*) FROM items s WHERE s.collection_id = c.id) AS item_count
+                    (SELECT COUNT(*) FROM items s WHERE s.collection_id = c.id) AS item_count,
+                    (SELECT COUNT(*) FROM collection_members o WHERE o.collection_id = c.id AND o.id <> m.id) AS others
                FROM collection_members m JOIN collections c ON c.id = m.collection_id
               WHERE m.user_id = :u
               ORDER BY (m.role = 'owner') DESC, c.name COLLATE NOCASE"
         );
         $st->execute([':u' => $userId]);
         return array_map(function ($r) {
-            return ['id' => (int)$r['id'], 'name' => $r['name'], 'kind' => $r['kind'], 'role' => $r['role'], 'item_count' => (int)$r['item_count']];
+            return ['id' => (int)$r['id'], 'name' => $r['name'], 'kind' => $r['kind'], 'role' => $r['role'],
+                'item_count' => (int)$r['item_count'], 'others' => (int)$r['others']];
         }, $st->fetchAll());
     }
 

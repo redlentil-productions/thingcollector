@@ -63,9 +63,19 @@ if (!defined('TC_MUSICBRAINZ_BASE')) {
 if (!defined('TC_MUSIC_COUNTRY')) {
     define('TC_MUSIC_COUNTRY', '');
 }
+if (!defined('TC_USER_AGENT')) {
+    define('TC_USER_AGENT', 'ThingCollector/0.1 (+https://github.com/redlentil-productions/thingcollector)');
+}
+if (!defined('TC_LOOKUPS_PER_MINUTE')) {
+    define('TC_LOOKUPS_PER_MINUTE', 60);
+}
+if (!defined('TC_LOOKUPS_PER_DAY')) {
+    define('TC_LOOKUPS_PER_DAY', 1000);
+}
 require_once __DIR__ . '/../src/Database.php';
 require_once __DIR__ . '/../src/Capture.php';
 require_once __DIR__ . '/../src/HttpClient.php';
+require_once __DIR__ . '/../src/LookupLimits.php';
 require_once __DIR__ . '/../src/RebrickableClient.php';
 require_once __DIR__ . '/../src/UpcClient.php';
 require_once __DIR__ . '/../src/Isbn.php';
@@ -122,6 +132,45 @@ function tc_body(): array
         tc_fail('Request body must be JSON.', 400);
     }
     return $d;
+}
+
+/** A spreadsheet file (UTF-8 with a byte-order mark, so Excel reads names correctly). */
+function tc_csv(array $header, array $rows): string
+{
+    $out = fopen('php://temp', 'w+');
+    fwrite($out, "\xEF\xBB\xBF");
+    fputcsv($out, $header, ',', '"', '\\');
+    foreach ($rows as $vals) {
+        // Keep spreadsheet apps from treating a leading = + - @ as a formula.
+        foreach ($vals as &$v) {
+            if (is_string($v) && $v !== '' && strpos('=+-@', $v[0]) !== false) {
+                $v = "'" . $v;
+            }
+        }
+        unset($v);
+        fputcsv($out, $vals, ',', '"', '\\');
+    }
+    rewind($out);
+    $csv = stream_get_contents($out);
+    fclose($out);
+    return $csv;
+}
+
+/** A file name for a collection inside an export ZIP: readable, safe, and unique. */
+function tc_zip_name(string $name, int $id, array &$used): string
+{
+    // Drop only what file systems refuse (/ \ : * ? " < > | and control characters).
+    $base = trim(preg_replace('/\s+/u', ' ', preg_replace('/[\/\\\\:*?"<>|\x00-\x1F\x7F]+/u', ' ', $name) ?? ''));
+    $base = trim($base, ' .');
+    if ($base === '') {
+        $base = 'collection ' . $id;
+    }
+    $n = $base;
+    for ($i = 2; isset($used[mb_strtolower($n)]); $i++) {
+        $n = $base . ' (' . $i . ')';
+    }
+    $used[mb_strtolower($n)] = true;
+    return $n;
 }
 
 /** Positive integer from input, or null. */
@@ -213,6 +262,7 @@ function tc_require_auth(bool $needCollection = true): array
     if ($needCollection && $ctx['collection_id'] === null) {
         tc_fail('You don\'t have access to a collection any more.', 403);
     }
+    LookupLimits::guard(Database::connection(), (int)$ctx['user_id']);
     return $ctx;
 }
 

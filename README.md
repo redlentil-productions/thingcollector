@@ -11,7 +11,7 @@ no build step. Works on phone, tablet or laptop. A hosted version will run at
 > **Status: early.** Thing Collector grows out of BrickScanner, a LEGO inventory app. The
 > catalog can hold any kind of thing: LEGO sets are looked up, and anything else can be
 > filled in by hand. Books are looked up by ISBN on Open Library, CDs by barcode on
-> MusicBrainz. The card-catalog design comes next.
+> MusicBrainz.
 
 ## Requirements
 
@@ -45,6 +45,23 @@ no build step. Works on phone, tablet or laptop. A hosted version will run at
    ```
 
    The PHP built-in server ignores `.htaccess`, so use it only for local testing.
+
+## Opening it to anyone
+
+By default only the addresses in `TC_ALLOWED_EMAILS` (and people they share a collection
+with) can sign in. To let any Google account in, as thingcollector.app does:
+
+- Set `TC_ALLOW_ANY_GOOGLE_ACCOUNT` to `true`. New people start on an empty *Your
+  collections* screen and pick a kind for their first collection.
+- Check `TC_LOOKUPS_PER_MINUTE` and `TC_LOOKUPS_PER_DAY` (60 and 1000 unless set). They cap
+  how many outside lookups each person makes, so one account can't use up a free tier
+  everyone shares (UPCitemdb's free tier allows about 100 a day for the whole site).
+  Things already looked up come from the cache and don't count.
+- Publish the Google consent screen (Google Auth Platform → Audience → *Publish app*) and give
+  it your privacy page, `https://your-site/privacy.php`. Edit `privacy.php` if your copy
+  is run differently (another host, other services).
+- Everyone can download all their data as a ZIP and delete their account from *Your
+  collections*. The ZIP needs PHP's `zip` extension.
 
 ## Upgrading
 

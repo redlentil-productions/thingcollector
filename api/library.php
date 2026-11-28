@@ -157,20 +157,7 @@ try {
             header('Content-Type: text/csv; charset=utf-8');
             header('Content-Disposition: attachment; filename="' . $repo->kind() . '-inventory-' . gmdate('Y-m-d') . '.csv"');
             header('Cache-Control: no-store');
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF"); // so Excel reads UTF-8 names correctly
-            fputcsv($out, $export['header'], ',', '"', '\\');
-            foreach ($export['rows'] as $vals) {
-                // Keep spreadsheet apps from treating a leading = + - @ as a formula.
-                foreach ($vals as &$v) {
-                    if (is_string($v) && $v !== '' && strpos('=+-@', $v[0]) !== false) {
-                        $v = "'" . $v;
-                    }
-                }
-                unset($v);
-                fputcsv($out, $vals, ',', '"', '\\');
-            }
-            fclose($out);
+            echo tc_csv($export['header'], $export['rows']);
             exit;
 
         default:

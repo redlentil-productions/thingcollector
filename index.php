@@ -28,7 +28,9 @@ try {
 }
 
 // ------------------------------------------------------------------ sign-in page
-if ($auth === null || $auth['collection_id'] === null) {
+// Someone with no collection may still start one, unless they were only ever invited
+// (not on the allowlist) and the sharing has since been taken away.
+if ($auth === null || ($auth['collection_id'] === null && !Accounts::isAllowlisted($auth['email']))) {
     if ($auth !== null) {
         $problem = 'You don\'t have access to any collection right now. Ask its owner to share it with ' . $auth['email'] . '.';
     }
@@ -63,6 +65,7 @@ if ($auth === null || $auth['collection_id'] === null) {
       <div class="g_id_signin" data-type="standard" data-theme="outline" data-size="large"
            data-text="signin_with" data-shape="rectangular" data-logo_alignment="left"></div>
       <p class="err" id="signin-error" hidden></p>
+      <p class="hint"><a href="privacy.php">Privacy</a></p>
       <?php if ($auth !== null) : ?>
         <p><button class="link" onclick="tcSignOut()">Sign out of <?= h($auth['email']) ?></button></p>
       <?php endif; ?>
@@ -133,7 +136,8 @@ $me = tc_me($auth, new Accounts(Database::connection()));
   <!-- ============================== DRAWERS ============================== -->
   <main x-show="tab==='drawers'" class="drawers">
     <h1 class="page-title">Your collections</h1>
-    <p class="lede">Each collection holds one kind of thing. Open one to see its inventory or scan something into it.</p>
+    <p class="lede" x-show="me.collections.length > 0">Each collection holds one kind of thing. Open one to see its inventory or scan something into it.</p>
+    <p class="lede" x-show="me.collections.length === 0">Each collection holds one kind of thing. Start your first one: pick what goes in it and give it a name.</p>
     <div class="cabinet">
       <template x-for="(c, i) in me.collections" :key="c.id">
         <button type="button" class="drawer" :class="'fill-' + (i % 3) + (c.id === me.collection_id ? ' current' : '')"
@@ -170,9 +174,24 @@ $me = tc_me($auth, new Accounts(Database::connection()));
         </label>
         <div class="row">
           <button class="btn primary" :disabled="!newDrawer.name.trim()">Add collection</button>
-          <button type="button" class="btn" @click="newDrawerOpen = false">Cancel</button>
+          <button type="button" class="btn" x-show="me.collections.length > 0" @click="newDrawerOpen = false">Cancel</button>
         </div>
       </form>
+    </section>
+
+    <section class="your-account" aria-labelledby="account-title">
+      <h2 id="account-title">Your account</h2>
+      <div class="share-card">
+        <h3>Your data</h3>
+        <p class="hint">Signed in as <b x-text="me.user.email"></b>. Download a ZIP with a spreadsheet for every collection you can open, your locations, and who your collections are shared with.</p>
+        <div class="row"><a class="btn" href="api/account.php?action=export">Download all my data</a></div>
+      </div>
+      <div class="share-card danger-zone">
+        <h3>Delete my account</h3>
+        <p class="hint">Removes every collection you own and its whole inventory, even ones shared with other people, plus your locations. Collections others shared with you stay theirs. It can’t be undone.</p>
+        <div class="row"><button class="btn danger" @click="deleteAccount()">Delete my account…</button></div>
+      </div>
+      <p class="hint"><a href="privacy.php">Privacy</a> · <a href="https://github.com/redlentil-productions/thingcollector" rel="noopener">Source code</a></p>
     </section>
   </main>
 

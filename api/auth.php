@@ -43,7 +43,7 @@ try {
                 $user = $acc->upsertUser($claims);
                 $acc->claimInvites((int)$user['id'], $email);
                 if ($allowlisted) {
-                    $acc->ensureOwnCollection($user);
+                    $acc->claimLegacyInventory($user);
                 }
                 $m = $acc->memberships((int)$user['id']);
                 $db->commit();
@@ -51,10 +51,11 @@ try {
                 $db->rollBack();
                 throw $e;
             }
-            if (!$m) {
+            if (!$m && !$allowlisted) {
                 tc_fail('You don\'t have access to a collection yet.', 403);
             }
-            $s = $acc->createSession((int)$user['id'], $m[0]['id']);
+            // No collection yet: the page opens on Your collections, ready to start one.
+            $s = $acc->createSession((int)$user['id'], $m ? $m[0]['id'] : null);
             Accounts::setCookie($s['token'], time() + TC_SESSION_DAYS * 86400);
             tc_respond(['ok' => true]);
 
@@ -153,10 +154,6 @@ try {
                 tc_fail('Type the collection\'s name exactly to delete it.', 400);
             }
             $acc->deleteCollection($cid);
-            // Never leave someone with nothing to open: a new empty collection, as on first sign-in.
-            if (!$acc->memberships($ctx['user_id'])) {
-                $acc->ensureOwnCollection(['id' => $ctx['user_id'], 'email' => $ctx['email'], 'name' => $ctx['name']]);
-            }
             tc_respond(['ok' => true]);
 
         case 'create_collection':

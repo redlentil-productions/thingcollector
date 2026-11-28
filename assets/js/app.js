@@ -113,6 +113,13 @@
 
       // Alpine calls init() by itself. Don't add x-init too, or everything starts twice.
       async init() {
+        if (!this.hasCollection()) {
+          // A new account, or the last collection was deleted: start one first.
+          this.tab = 'drawers'; this.newDrawerOpen = true;
+          var self0 = this;
+          this.$nextTick(function () { if (self0.$refs.newDrawerName) self0.$refs.newDrawerName.focus(); });
+          return;
+        }
         var t = lsGet(LS.tab);
         if (t === 'drawers' || t === 'scan' || t === 'inventory' || t === 'locations' || t === 'sharing') this.tab = t;
         this.commitLocation = lsGet(ck(LS.location)) || '';
@@ -134,6 +141,7 @@
       dismissToast(id) { this.toasts = this.toasts.filter(function (t) { return t.id !== id; }); },
 
       setTab(t) {
+        if (!this.hasCollection()) t = 'drawers';
         this.tab = t; lsSet(LS.tab, t);
         if (t !== 'scan' && this.camera.on) this.stopCamera();
         if (t === 'inventory') this.loadItems();
@@ -142,6 +150,7 @@
       },
 
       // ---------------------------------------------------------- account
+      hasCollection() { return !!this.me.collection_id; },
       collectionName() {
         var id = this.me.collection_id;
         var c = this.me.collections.find(function (x) { return x.id === id; });
@@ -476,6 +485,7 @@
 
       // ---------------------------------------------------------- inventory
       async refreshMeta() {
+        if (!this.hasCollection()) return;
         try {
           var d = await apiGet('api/library.php?action=locations');
           this.locations = d.locations; this.filters = d.filters || {}; this.totals = d.totals;
@@ -624,6 +634,24 @@
         try {
           await apiPost('api/auth.php?action=delete_collection', { confirm_name: typed.trim() });
           lsSet(ck(LS.session), null); lsSet(ck(LS.location), null);
+          window.location.reload();
+        } catch (e) { this.toast(e.message, 'error'); }
+      },
+      async deleteAccount() {
+        var owned = this.me.collections.filter(function (c) { return c.role === 'owner'; });
+        var shared = owned.filter(function (c) { return c.others > 0; });
+        var msg = 'This deletes your account for good'
+          + (owned.length ? ', with ' + (owned.length === 1 ? 'your collection \u201c' + owned[0].name + '\u201d' : 'your ' + owned.length + ' collections') + ' and everything in ' + (owned.length === 1 ? 'it' : 'them') : '')
+          + '.'
+          + (shared.length ? '\n\nShared with other people, and deleted for them too: ' + shared.map(function (c) { return '\u201c' + c.name + '\u201d'; }).join(', ') + '.' : '')
+          + '\n\nType your email address to confirm:';
+        var typed = window.prompt(msg);
+        if (typed === null) return;
+        if (typed.trim().toLowerCase() !== String(this.me.user.email).toLowerCase()) { this.toast('The address didn\u2019t match, so nothing was deleted.', 'error'); return; }
+        if (this.camera.on) this.stopCamera();
+        try {
+          await apiPost('api/account.php?action=delete', { confirm_email: typed.trim() });
+          try { window.localStorage.clear(); } catch (e) { /* private mode */ }
           window.location.reload();
         } catch (e) { this.toast(e.message, 'error'); }
       },

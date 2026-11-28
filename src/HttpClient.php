@@ -8,6 +8,9 @@ final class UpstreamException extends RuntimeException
 /** The one place that makes outgoing HTTP requests. */
 final class HttpClient
 {
+    /** @var callable|null Called before every outgoing request; may throw UpstreamException (see LookupLimits). */
+    public static $beforeRequest = null;
+
     /**
      * @param array<string,string> $headers
      * @return array{status:int,body:string,retry_after:int,max_age:int}
@@ -30,6 +33,9 @@ final class HttpClient
 
     private static function once(string $url, array $headers): array
     {
+        if (self::$beforeRequest !== null) {
+            (self::$beforeRequest)();
+        }
         $ch = curl_init($url);
         $h = ['Accept: application/json'];
         foreach ($headers as $k => $v) {

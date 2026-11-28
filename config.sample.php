@@ -66,11 +66,15 @@ define('TC_MUSICBRAINZ_BASE', 'https://musicbrainz.org/ws/2'); // CDs; free, no 
 define('TC_MUSIC_COUNTRY', '');
 define('TC_HTTP_CONNECT_TIMEOUT', 5);
 define('TC_HTTP_TIMEOUT', 8);
-define('TC_USER_AGENT', 'ThingCollector/0.1 (+https://github.com/aswartzell/thingcollector)');
+define('TC_USER_AGENT', 'ThingCollector/0.1 (+https://github.com/redlentil-productions/thingcollector)');
 
 // ---- Caching and limits --------------------------------------------------
 define('TC_MISS_TTL_DAYS', 7);       // re-check "not found" after this
 define('TC_SESSION_ITEM_LIMIT', 500);
+// Outside lookups each person may make (Rebrickable, UPCitemdb, Open Library, MusicBrainz).
+// Things already looked up come from the cache and don't count. 0 = no limit.
+define('TC_LOOKUPS_PER_MINUTE', 60);
+define('TC_LOOKUPS_PER_DAY', 1000);
 define('TC_PAGE_SIZE', 60);
 
 // Adds error_detail to failed JSON responses. Turn off after troubleshooting.

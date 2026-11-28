@@ -260,6 +260,18 @@ textarea { width: 100%; resize: vertical; }
 .toast.error { background: var(--tc-white); color: var(--tc-red-text); border-left-color: var(--tc-red); }
 .toast.ok { border-left-color: var(--tc-red); }
 
+/* ------------------------------------------------------------------ privacy page */
+.prose { max-width: 42rem; }
+.prose h2 { font-size: var(--tc-title); margin: var(--tc-s6) 0 var(--tc-s2); }
+.prose ul { padding-left: 1.2rem; margin: 0 0 var(--tc-s3); }
+.prose li { margin-bottom: var(--tc-s2); }
+.prose a, .your-account a:not(.btn), .signin-card a { color: var(--tc-navy); }
+
+/* ------------------------------------------------------------------ your account */
+.your-account { margin-top: var(--tc-s7); max-width: 640px; }
+.your-account h2 { font-size: var(--tc-title); margin: 0 0 var(--tc-s3); }
+.your-account h3 { font-size: 1rem; font-weight: 700; margin: 0 0 var(--tc-s2); }
+
 /* ------------------------------------------------------------------ sharing */
 .sharing { max-width: 640px; }
 .share-card { background: var(--tc-white); padding: var(--tc-s5); margin-bottom: var(--tc-gap-grid); }

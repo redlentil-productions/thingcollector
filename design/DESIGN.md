@@ -134,7 +134,7 @@ marketing links.
 | Home / your collections | Titled "Your collections". A grid of drawers (3–4 across on desktop, 2 on phones) on steel-0, with one more drawer, labelled "New collection", in steel-1. |
 | Inside a collection | Page title = collection name; a link back to "All collections"; the item list is the "Inventory" tab; filters as quiet tabs/inputs; items as list cards or a cover grid of white tiles. The drawer's color shows as a thin band under the title. |
 | Item detail | One large catalog card; it slides in from the drawer (see Motion). Edit fields in place on the card. |
-| Scan | Camera view edge to edge, a flat white frame (no glow), and "This batch" below as list cards. A found item gets a red left rule; not found gets a steel-1 rule plus a muted message and a "Type the number" action. |
+| Scan | Camera view edge to edge, a flat white frame (no glow), and "This batch" as list cards: below the camera on narrow screens, beside it on wide ones. A found item gets a red left rule; not found gets a steel-1 rule plus a muted message and a "Type the number" action. |
 | Sharing, settings | White panels on steel-0, plain forms, one primary button per panel. |
 | Empty states | One sentence and one action, e.g. "This collection is empty. Scan something to add it to your inventory." |
 | Errors | Say what happened and what to do, in `--tc-red-text`. No apologies. |

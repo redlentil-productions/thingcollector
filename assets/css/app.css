@@ -305,3 +305,9 @@ textarea { width: 100%; resize: vertical; }
 .signin-card p { color: var(--tc-steel-text); }
 .signin-card .err { color: var(--tc-red-text); }
 .signin-card .g_id_signin { display: flex; justify-content: center; margin: var(--tc-s5) 0 var(--tc-s2); min-height: 44px; }
+.signin-or { margin: var(--tc-s3) 0; font-size: var(--tc-small); }
+.email-signin { text-align: left; margin-top: var(--tc-s4); }
+.email-signin .field { max-width: none; }
+.email-signin .btn { width: 100%; }
+.signin-card .signin-as { color: var(--tc-ink); margin: var(--tc-s5) 0 var(--tc-s4); overflow-wrap: anywhere; }
+.signin-card .signin-sent { color: var(--tc-ink); text-align: left; border-left: var(--tc-rule) solid var(--tc-steel-3); padding-left: var(--tc-s3); margin-top: var(--tc-s5); }

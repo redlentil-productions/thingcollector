@@ -72,6 +72,17 @@ if (!defined('TC_LOOKUPS_PER_MINUTE')) {
 if (!defined('TC_LOOKUPS_PER_DAY')) {
     define('TC_LOOKUPS_PER_DAY', 1000);
 }
+// Sign-in by emailed link (added later; off unless turned on).
+foreach ([
+    'TC_EMAIL_SIGNIN' => false, 'TC_ALLOW_ANY_EMAIL' => false, 'TC_SITE_URL' => '',
+    'TC_MAIL_FROM' => '', 'TC_MAIL_FROM_NAME' => 'Thing Collector', 'TC_MAIL_TRANSPORT' => 'mail',
+    'TC_SMTP_HOST' => '', 'TC_SMTP_PORT' => 465, 'TC_SMTP_SECURE' => 'ssl', 'TC_SMTP_USER' => '', 'TC_SMTP_PASSWORD' => '',
+    'TC_EMAIL_LINK_MINUTES' => 15, 'TC_EMAIL_LINKS_PER_HOUR' => 100,
+] as $name => $default) {
+    if (!defined($name)) {
+        define($name, $default);
+    }
+}
 require_once __DIR__ . '/../src/Database.php';
 require_once __DIR__ . '/../src/Capture.php';
 require_once __DIR__ . '/../src/HttpClient.php';
@@ -89,6 +100,8 @@ require_once __DIR__ . '/../src/Sources/BookSource.php';
 require_once __DIR__ . '/../src/Sources/MusicSource.php';
 require_once __DIR__ . '/../src/InventoryRepository.php';
 require_once __DIR__ . '/../src/GoogleIdToken.php';
+require_once __DIR__ . '/../src/Mailer.php';
+require_once __DIR__ . '/../src/EmailLinks.php';
 require_once __DIR__ . '/../src/Accounts.php';
 
 /** The one exit point for JSON. The content-type header is set here and only here. */

@@ -38,7 +38,7 @@ return [
         'empty_batch' => 'Nothing scanned yet. Records wait here until you add them to the inventory, so mistakes are easy to undo.',
         'search' => 'Search album, artist, label, catalog number, notes',
         'location_hint' => 'Locations group records by room, shelf, crate or person.',
-        'share_hint' => 'Everyone listed can scan, edit and remove records. They sign in with the Google account for that email address.',
+        'share_hint' => 'Everyone listed can scan, edit and remove records. They sign in with that email address.',
         'camera_denied' => 'Camera permission was denied. Allow it in your browser settings, or type barcodes below.',
         'unreadable' => 'Couldn\'t read that as a barcode or a MusicBrainz release.',
         'search_none' => 'MusicBrainz found no albums matching that. Try fewer words, or add the record by hand below.',

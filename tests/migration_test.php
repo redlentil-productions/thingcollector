@@ -135,7 +135,21 @@ $out = openWithApp($path);
 check($out === 'opened', 'the app opens the database and upgrades it' . ($out === 'opened' ? '' : ": $out"));
 
 $db = db($path);
-check((int)val($db, 'PRAGMA user_version') === 4, 'schema version is 4');
+check((int)val($db, 'PRAGMA user_version') === 5, 'schema version is 5');
+$sub = array_values(array_filter($db->query('PRAGMA table_info(users)')->fetchAll(), function ($c) { return $c['name'] === 'google_sub'; }))[0];
+check((int)$sub['notnull'] === 0, 'users.google_sub may be empty (email-only accounts)');
+$db->exec("INSERT INTO users (google_sub, email) VALUES (NULL, 'e1@example.com'), (NULL, 'e2@example.com')");
+check((int)val($db, "SELECT COUNT(*) FROM users WHERE google_sub IS NULL") === 2, 'several email-only accounts');
+$dupe = true;
+try {
+    $db->exec("INSERT INTO users (google_sub, email) VALUES ('g1', 'x@example.com')");
+    $dupe = false;
+} catch (PDOException $e) {
+}
+check($dupe, 'a Google id still belongs to one account');
+check(in_array('login_links', tables($db), true) && !in_array('users_v5', tables($db), true), 'login_links exists; no leftover users_v5');
+check((int)val($db, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_users_email'") === 1, 'the users email index is back');
+$db->exec("DELETE FROM users WHERE email IN ('e1@example.com', 'e2@example.com')");
 $t = tables($db);
 foreach (['items', 'lookup_cache', 'lego_themes', 'barcode_map', 'capture_items'] as $want) {
     check(in_array($want, $t, true), "table $want exists");
@@ -256,12 +270,45 @@ check($out === 'opened' && $same && count(glob($tmp . '/bricks.v2-backup-*.db') 
     'opening it again changes nothing and makes no second backup');
 $db = null;
 
+// ---------------------------------------------------------------- 1b. a version 4 database
+echo "Upgrading a version 4 database (accounts need a Google id)\n";
+$v4path = $tmp . '/v4.db';
+$out = openWithApp($v4path); // starts at the current version; rebuild users the version 4 way
+$v4 = db($v4path);
+$v4->exec('PRAGMA foreign_keys = OFF');
+$v4->exec('DROP TABLE users');
+$v4->exec('DROP TABLE login_links');
+$v4->exec("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, google_sub TEXT NOT NULL UNIQUE,
+    email TEXT NOT NULL COLLATE NOCASE, name TEXT, picture TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), last_login_at TEXT)");
+$v4->exec("INSERT INTO users (id, google_sub, email, name, picture, created_at, last_login_at) VALUES
+    (3, 'g3', 'c@example.com', 'C', 'https://pic', '2026-01-01T00:00:00.000Z', '2026-02-01T00:00:00.000Z')");
+$v4->exec("UPDATE sqlite_sequence SET seq = 9 WHERE name = 'users'");
+$v4->exec("INSERT INTO collections (id, name, kind) VALUES (1, 'Mine', 'books')");
+$v4->exec("INSERT INTO collection_members (collection_id, email, user_id, role) VALUES (1, 'c@example.com', 3, 'owner')");
+$v4->exec("INSERT INTO auth_sessions (token_hash, user_id, csrf_token, expires_at) VALUES ('h', 3, 'c', '2099-01-01T00:00:00.000Z')");
+$v4->exec("INSERT INTO items (collection_id, kind, title) VALUES (1, 'books', 'A book')");
+$v4->exec('PRAGMA user_version = 4');
+$v4 = null;
+$out = openWithApp($v4path);
+$db = db($v4path);
+check($out === 'opened' && (int)val($db, 'PRAGMA user_version') === 5, 'it upgrades to version 5');
+check(one($db, 'SELECT * FROM users') === ['id' => 3, 'google_sub' => 'g3', 'email' => 'c@example.com', 'name' => 'C',
+    'picture' => 'https://pic', 'created_at' => '2026-01-01T00:00:00.000Z', 'last_login_at' => '2026-02-01T00:00:00.000Z'],
+    'the account keeps its id and every field');
+check((int)val($db, 'SELECT COUNT(*) FROM auth_sessions WHERE user_id = 3') === 1 && (int)val($db, 'SELECT COUNT(*) FROM collection_members WHERE user_id = 3') === 1,
+    'its sign-in and membership still point at it');
+check((int)val($db, "SELECT seq FROM sqlite_sequence WHERE name = 'users'") === 9, 'account ids keep counting');
+check(count(glob($tmp . '/v4.v4-backup-*.db') ?: []) === 1, 'a backup was written first');
+check($db->query('PRAGMA foreign_key_check')->fetchAll() === [] && val($db, 'PRAGMA integrity_check') === 'ok', 'no broken references, integrity ok');
+$db = null;
+
 // ---------------------------------------------------------------- 2. fresh install
 echo "Fresh install\n";
 $fresh = $tmp . '/fresh.db';
 $out = openWithApp($fresh);
 $db = db($fresh);
-check($out === 'opened' && (int)val($db, 'PRAGMA user_version') === 4, 'a new database starts at version 4');
+check($out === 'opened' && (int)val($db, 'PRAGMA user_version') === 5, 'a new database starts at version 5');
 check(in_array('items', tables($db), true) && !in_array('sets', tables($db), true), 'with items and no sets table');
 check(glob($tmp . '/fresh.v*-backup-*.db') === [], 'and no backup, since there was nothing to keep');
 $db = null;

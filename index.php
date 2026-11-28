@@ -48,6 +48,17 @@ if ($auth === null || ($auth['collection_id'] === null && !Accounts::isAllowlist
         $problem = 'You don\'t have access to any collection right now. Ask its owner to share it with ' . $auth['email'] . '.';
     }
     $clientId = TC_GOOGLE_CLIENT_ID;
+    $emailOn = EmailLinks::enabled();
+    // Opened from a sign-in email: show whose link it is and a button that uses it.
+    $linkToken = $emailOn && is_string($_GET['signin'] ?? null) ? $_GET['signin'] : '';
+    $linkEmail = null;
+    if ($linkToken !== '' && $problem === '') {
+        $linkEmail = (new EmailLinks(Database::connection()))->peek($linkToken, time());
+        if ($linkEmail === null) {
+            $problem = 'That sign-in link has expired or was already used. Ask for a new one below.';
+        }
+    }
+    $afterSignIn = Accounts::basePath() . ($view ? '?view=' . rawurlencode($view['kind']) : '');
     ?><!DOCTYPE html>
 <html lang="en">
 <head>
@@ -72,13 +83,29 @@ if ($auth === null || ($auth['collection_id'] === null && !Accounts::isAllowlist
     <?php if ($view) : ?><p class="view-name"><?= h($view['name']) ?></p><?php endif; ?>
     <p>An inventory of everything you collect. Scan a barcode and the details fill in, or add things by hand.</p>
     <?php if ($problem !== '') : ?><p class="err"><?= h($problem) ?></p><?php endif; ?>
-    <?php if ($clientId === '') : ?>
-      <p class="err">Sign-in isn’t set up yet. Add a Google client ID and your email address to <code>config.php</code>; the README explains how.</p>
+    <?php if ($linkEmail !== null) : ?>
+      <p class="signin-as">Sign in as <b><?= h($linkEmail) ?></b>?</p>
+      <button class="btn primary" id="link-signin" onclick="tcUseLink()">Sign in</button>
+      <p class="err" id="signin-error" hidden></p>
+    <?php elseif ($clientId === '' && !$emailOn) : ?>
+      <p class="err">Sign-in isn’t set up yet. Add a Google client ID or turn on email sign-in, and add your email address, in <code>config.php</code>; the README explains how.</p>
     <?php else : ?>
+      <?php if ($clientId !== '') : ?>
       <div id="g_id_onload" data-client_id="<?= h($clientId) ?>" data-callback="tcSignedIn"
            data-auto_prompt="false" data-context="signin" data-ux_mode="popup"></div>
       <div class="g_id_signin" data-type="standard" data-theme="outline" data-size="large"
            data-text="signin_with" data-shape="rectangular" data-logo_alignment="left"></div>
+      <?php endif; ?>
+      <?php if ($emailOn) : ?>
+      <?php if ($clientId !== '') : ?><p class="signin-or">or</p><?php endif; ?>
+      <form class="email-signin" id="email-form" onsubmit="tcEmailLink(event)">
+        <label class="field" for="signin-email">Email address
+          <input type="email" id="signin-email" name="email" autocomplete="email" inputmode="email" required maxlength="254">
+        </label>
+        <button class="btn primary" type="submit" id="email-send">Email me a sign-in link</button>
+      </form>
+      <p class="signin-sent" id="email-sent" hidden></p>
+      <?php endif; ?>
       <p class="err" id="signin-error" hidden></p>
       <p class="hint"><a href="privacy.php">Privacy</a></p>
       <?php if ($auth !== null) : ?>
@@ -88,18 +115,46 @@ if ($auth === null || ($auth['collection_id'] === null && !Accounts::isAllowlist
   </div>
 </main>
 <script>
-function tcSignedIn(resp) {
-  var box = document.getElementById('signin-error');
-  box.hidden = true;
-  fetch('api/auth.php?action=google', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ credential: resp.credential }) })
-    .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'The server sent an unreadable answer.' }; }); })
-    .then(function (d) {
-      if (d.ok) { window.location.reload(); return; }
-      box.textContent = d.error || 'Sign-in failed.'; box.hidden = false;
-    })
-    .catch(function () { box.textContent = 'Can’t reach the server.'; box.hidden = false; });
+function tcPost(action, body) {
+  return fetch('api/auth.php?action=' + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'The server sent an unreadable answer.' }; }); },
+          function () { return { ok: false, error: 'Can’t reach the server.' }; });
 }
+function tcError(msg) {
+  var box = document.getElementById('signin-error');
+  box.textContent = msg || ''; box.hidden = !msg;
+}
+function tcSignedIn(resp) {
+  tcError('');
+  tcPost('google', { credential: resp.credential }).then(function (d) {
+    if (d.ok) { window.location.reload(); return; }
+    tcError(d.error || 'Sign-in failed.');
+  });
+}
+function tcEmailLink(ev) {
+  ev.preventDefault();
+  var btn = document.getElementById('email-send'), input = document.getElementById('signin-email');
+  tcError(''); btn.disabled = true;
+  tcPost('email_link', { email: input.value.trim(), view: <?= json_encode($view ? $view['kind'] : '') ?> }).then(function (d) {
+    btn.disabled = false;
+    if (!d.ok) { tcError(d.error || 'The link couldn’t be sent.'); return; }
+    var sent = document.getElementById('email-sent');
+    sent.textContent = d.message + ' Nothing there? Check spam, and that the address is the one your collection is shared with.';
+    sent.hidden = false;
+    document.getElementById('email-form').hidden = true;
+  });
+}
+<?php if ($linkEmail !== null) : ?>
+function tcUseLink() {
+  var btn = document.getElementById('link-signin');
+  tcError(''); btn.disabled = true;
+  tcPost('email_signin', { token: <?= json_encode($linkToken) ?> }).then(function (d) {
+    if (d.ok) { window.location.replace(<?= json_encode($afterSignIn) ?>); return; }
+    btn.disabled = false;
+    tcError(d.error || 'Sign-in failed.');
+  });
+}
+<?php endif; ?>
 <?php if ($auth !== null) : ?>
 function tcSignOut() {
   fetch('api/auth.php?action=logout', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': <?= json_encode($auth['csrf']) ?> }, body: '{}' })

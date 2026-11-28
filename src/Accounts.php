@@ -23,17 +23,42 @@ final class Accounts
 
     // ------------------------------------------------------------ who may sign in
 
-    public static function isAllowlisted(string $email): bool
+    /** On TC_ALLOWED_EMAILS. */
+    public static function isListed(string $email): bool
     {
-        if (TC_ALLOW_ANY_GOOGLE_ACCOUNT) {
-            return true;
-        }
         foreach (TC_ALLOWED_EMAILS as $a) {
             if (strcasecmp(trim($a), $email) === 0) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * May start collections of their own: listed, or the site is open to everyone by a
+     * way of signing in this install offers.
+     */
+    public static function isAllowlisted(string $email): bool
+    {
+        return self::isListed($email) || TC_ALLOW_ANY_GOOGLE_ACCOUNT || (EmailLinks::enabled() && TC_ALLOW_ANY_EMAIL);
+    }
+
+    /** May sign in with Google. Invited people may too; check hasInvite() as well. */
+    public static function mayUseGoogle(string $email): bool
+    {
+        return self::isListed($email) || TC_ALLOW_ANY_GOOGLE_ACCOUNT;
+    }
+
+    /**
+     * May be sent a sign-in link: listed, invited, already has an account, or the site
+     * takes any address. Anyone else gets no email at all.
+     */
+    public function mayGetEmailLink(string $email): bool
+    {
+        if (!EmailLinks::enabled()) {
+            return false;
+        }
+        return self::isListed($email) || TC_ALLOW_ANY_EMAIL || $this->hasInvite($email) || $this->userByEmail($email) !== null;
     }
 
     /** The first allowlisted address inherits the inventory from before accounts existed. */
@@ -52,25 +77,62 @@ final class Accounts
 
     // ------------------------------------------------------------ users
 
+    /**
+     * The account for a verified Google sign-in. Found by Google's id; failing that, an
+     * account with the same address that has only used email links gets this Google id,
+     * so both ways of signing in lead to the same collections.
+     */
     public function upsertUser(array $claims): array
     {
+        $sub = (string)$claims['sub'];
         $st = $this->db->prepare('SELECT * FROM users WHERE google_sub = :s');
-        $st->execute([':s' => (string)$claims['sub']]);
+        $st->execute([':s' => $sub]);
         $u = $st->fetch();
+        if (!$u) {
+            $byEmail = $this->db->prepare('SELECT id FROM users WHERE email = :e AND google_sub IS NULL ORDER BY id LIMIT 1');
+            $byEmail->execute([':e' => (string)$claims['email']]);
+            $id = $byEmail->fetchColumn();
+            if ($id !== false) {
+                $this->db->prepare('UPDATE users SET google_sub = :s WHERE id = :id')->execute([':s' => $sub, ':id' => (int)$id]);
+                $u = true;
+            }
+        }
         $p = [
-            ':s' => (string)$claims['sub'],
+            ':s' => $sub,
             ':e' => (string)$claims['email'],
             ':n' => isset($claims['name']) ? (function_exists('mb_substr') ? mb_substr((string)$claims['name'], 0, 120, 'UTF-8') : substr((string)$claims['name'], 0, 120)) : null,
             ':p' => isset($claims['picture']) && preg_match('~^https://~', (string)$claims['picture']) ? (string)$claims['picture'] : null,
             ':now' => $this->now(),
         ];
         if ($u) {
-            $this->db->prepare('UPDATE users SET email = :e, name = :n, picture = :p, last_login_at = :now WHERE google_sub = :s')->execute($p);
+            $this->db->prepare('UPDATE users SET email = :e, name = COALESCE(:n, name), picture = COALESCE(:p, picture), last_login_at = :now WHERE google_sub = :s')->execute($p);
         } else {
             $this->db->prepare('INSERT INTO users (google_sub, email, name, picture, last_login_at) VALUES (:s, :e, :n, :p, :now)')->execute($p);
         }
-        $st->execute([':s' => (string)$claims['sub']]);
+        $st->execute([':s' => $sub]);
         return $st->fetch();
+    }
+
+    /** The account with this address (the oldest, if Google ever gave two the same one), or null. */
+    public function userByEmail(string $email): ?array
+    {
+        $st = $this->db->prepare('SELECT * FROM users WHERE email = :e ORDER BY id LIMIT 1');
+        $st->execute([':e' => $email]);
+        return $st->fetch() ?: null;
+    }
+
+    /** The account for someone who proved they read this address's email; made if new. */
+    public function upsertEmailUser(string $email): array
+    {
+        $email = strtolower($email);
+        $u = $this->userByEmail($email);
+        if ($u) {
+            $this->db->prepare('UPDATE users SET last_login_at = :now WHERE id = :id')->execute([':now' => $this->now(), ':id' => (int)$u['id']]);
+        } else {
+            $this->db->prepare('INSERT INTO users (google_sub, email, last_login_at) VALUES (NULL, :e, :now)')
+                ->execute([':e' => $email, ':now' => $this->now()]);
+        }
+        return $this->userByEmail($email);
     }
 
     /** Invitations are by email; attach them to the account the first time it signs in. */
@@ -204,6 +266,7 @@ final class Accounts
             $this->db->prepare('DELETE FROM collection_members WHERE user_id = :u OR email = :e')->execute([':u' => $userId, ':e' => $email]);
             $this->db->prepare('DELETE FROM users WHERE id = :u')->execute([':u' => $userId]); // sessions and locations cascade
             LookupLimits::forget($this->db, $userId);
+            (new EmailLinks($this->db))->forget($email);
             $this->db->commit();
         } catch (Throwable $e) {
             $this->db->rollBack();

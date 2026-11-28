@@ -20,6 +20,27 @@ define('TC_REBRICKABLE_KEY', '');
 // .apps.googleusercontent.com) here. No client secret is needed.
 define('TC_GOOGLE_CLIENT_ID', '');
 
+// ---- Sign-in with an emailed link (optional) -------------------------------
+// Lets people sign in without a Google account: they type their address and get a
+// one-time link. Works alongside Google or on its own (leave the client ID blank).
+// Someone who uses both with the same address reaches the same collections.
+define('TC_EMAIL_SIGNIN', false);
+// The site's own address. Links in emails always point here (or, with TC_COOKIE_DOMAIN,
+// at the subdomain the person asked from), never wherever a request claims to be.
+define('TC_SITE_URL', '');           // e.g. 'https://example.com/'; locally 'http://localhost:8000/'
+define('TC_MAIL_FROM', '');          // e.g. 'signin@example.com': a real mailbox on your domain
+define('TC_MAIL_FROM_NAME', 'Thing Collector');
+// 'mail' uses PHP's mail(); 'smtp' signs in to a mailbox (fewer emails land in spam);
+// 'log' writes emails to the PHP error log instead of sending them (local testing only).
+define('TC_MAIL_TRANSPORT', 'mail');
+define('TC_SMTP_HOST', '');          // e.g. your host's SMTP server
+define('TC_SMTP_PORT', 465);
+define('TC_SMTP_SECURE', 'ssl');     // 'ssl' for port 465, 'tls' (STARTTLS) for port 587
+define('TC_SMTP_USER', '');          // usually the TC_MAIL_FROM address
+define('TC_SMTP_PASSWORD', '');
+define('TC_EMAIL_LINK_MINUTES', 15); // how long a link works
+define('TC_EMAIL_LINKS_PER_HOUR', 100); // sign-in emails the whole site sends per hour; 0 = no cap
+
 // Who may sign in and get their own collection. The FIRST address also takes over
 // the inventory that existed before sign-in was added. People you invite from the
 // Sharing tab can sign in too, without being listed here.
@@ -30,6 +51,8 @@ define('TC_ALLOWED_EMAILS', [
 // true = any Google account can sign in and start a collection. Leave false
 // unless you mean to open the app to the public.
 define('TC_ALLOW_ANY_GOOGLE_ACCOUNT', false);
+// The same for email links: true = anyone who can read their email can sign in.
+define('TC_ALLOW_ANY_EMAIL', false);
 
 // Share one sign-in across subdomains (books.example.com, lego.example.com, ...) by
 // setting the parent domain here, e.g. 'example.com'. Leave '' for a single address:

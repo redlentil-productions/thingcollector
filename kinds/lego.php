@@ -36,7 +36,7 @@ return [
         'empty_batch' => 'Nothing scanned yet. Scanned sets wait here until you add them to the inventory, so mistakes are easy to undo.',
         'search' => 'Search name, number, theme, notes',
         'location_hint' => 'Locations group sets by room, bin, shelf or person, e.g. “Elliott’s room” or “Basement bin 3”.',
-        'share_hint' => 'Everyone listed can scan, edit and remove sets. They sign in with the Google account for that email address.',
+        'share_hint' => 'Everyone listed can scan, edit and remove sets. They sign in with that email address.',
         'camera_denied' => 'Camera permission was denied. Allow it in your browser settings, or type set numbers below.',
         'unreadable' => 'Couldn\'t read that as a box barcode or a set number.',
         'merged' => 'That set is already in this batch, so the two were combined. Use + if it’s a second box.',

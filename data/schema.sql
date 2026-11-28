@@ -1,6 +1,7 @@
--- Thing Collector schema, version 4 (any kind of collection; locations shared by an owner's collections).
+-- Thing Collector schema, version 5 (any kind of collection; locations shared by an owner's collections;
+-- sign-in by Google or by an emailed link).
 -- Every statement is IF NOT EXISTS, so re-running is harmless.
--- Older databases are upgraded by Database::migrateToV2() .. migrateToV4() before this runs.
+-- Older databases are upgraded by Database::migrateToV2() .. migrateToV5() before this runs.
 
 -- ---------------------------------------------------------------- accounts
 
@@ -13,10 +14,12 @@ CREATE TABLE IF NOT EXISTS collections (
     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
--- Google accounts that have signed in. `google_sub` is Google's permanent account id.
+-- People who have signed in. `google_sub` is Google's permanent account id, or NULL for
+-- someone who has only ever signed in with an emailed link. Both ways reach the same
+-- account when the email address matches.
 CREATE TABLE IF NOT EXISTS users (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    google_sub     TEXT NOT NULL UNIQUE,
+    google_sub     TEXT UNIQUE,
     email          TEXT NOT NULL COLLATE NOCASE,
     name           TEXT,
     picture        TEXT,
@@ -51,7 +54,18 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_auth_user ON auth_sessions(user_id);
 
--- Small key/value cache (Google's signing certificates).
+-- Sign-in links sent by email. Only a SHA-256 hash of the link's secret is stored; a link
+-- works once, for a few minutes.
+CREATE TABLE IF NOT EXISTS login_links (
+    token_hash  TEXT PRIMARY KEY,
+    email       TEXT NOT NULL COLLATE NOCASE,
+    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    expires_at  INTEGER NOT NULL,
+    used_at     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_login_links_email ON login_links(email);
+
+-- Small key/value cache (Google's signing certificates, lookup and email-link counts).
 CREATE TABLE IF NOT EXISTS kv_cache (
     key         TEXT PRIMARY KEY,
     value       TEXT NOT NULL,

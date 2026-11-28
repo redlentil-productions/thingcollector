@@ -8,6 +8,42 @@ try {
     $db = Database::connection();
     $acc = new Accounts($db);
 
+    // Sign-in requests must come from this site's own pages.
+    $sameSite = function () {
+        $origin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
+        if ($origin !== '' && parse_url($origin, PHP_URL_HOST) !== parse_url('//' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST)) {
+            tc_fail('Sign-in must come from this site.', 403);
+        }
+    };
+
+    /**
+     * Finishes any sign-in: finds or makes the account ($findUser), attaches invitations to
+     * it, hands the pre-accounts inventory to the admin, and signs this browser in.
+     * $mayStart: may have no collection yet (and start one), rather than only invited ones.
+     */
+    $signIn = function (callable $findUser, string $email, bool $mayStart) use ($db, $acc) {
+        $db->beginTransaction();
+        try {
+            $user = $findUser();
+            $acc->claimInvites((int)$user['id'], $email);
+            if (Accounts::isListed($email)) {
+                $acc->claimLegacyInventory($user);
+            }
+            $m = $acc->memberships((int)$user['id']);
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
+        if (!$m && !$mayStart) {
+            tc_fail('You don\'t have access to a collection yet.', 403);
+        }
+        // No collection yet: the page opens on Your collections, ready to start one.
+        $s = $acc->createSession((int)$user['id'], $m ? $m[0]['id'] : null);
+        Accounts::setCookie($s['token'], time() + TC_SESSION_DAYS * 86400);
+        tc_respond(['ok' => true]);
+    };
+
     $requireOwner = function (array $ctx) {
         if ($ctx['role'] !== 'owner') {
             tc_fail('Only the collection\'s owner can do that.', 403);
@@ -18,10 +54,7 @@ try {
         case 'google':
             // The page hands us the ID token from "Sign in with Google".
             tc_require_method('POST');
-            $origin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
-            if ($origin !== '' && parse_url($origin, PHP_URL_HOST) !== parse_url('//' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST)) {
-                tc_fail('Sign-in must come from this site.', 403);
-            }
+            $sameSite();
             $in = tc_body();
             $jwt = is_string($in['credential'] ?? null) ? $in['credential'] : '';
             if ($jwt === '' || strlen($jwt) > 8192) {
@@ -33,31 +66,75 @@ try {
                 tc_fail($e->getMessage(), 401, $e);
             }
             $email = (string)$claims['email'];
-            $allowlisted = Accounts::isAllowlisted($email);
-            if (!$allowlisted && !$acc->hasInvite($email)) {
+            if (!Accounts::mayUseGoogle($email) && !$acc->hasInvite($email)) {
                 tc_fail($email . ' isn\'t on the list for this app. Ask the owner to share a collection with this address.', 403);
             }
+            $signIn(function () use ($acc, $claims) {
+                return $acc->upsertUser($claims);
+            }, $email, Accounts::mayUseGoogle($email));
 
-            $db->beginTransaction();
+        case 'email_link':
+            // Emails a sign-in link. The answer is the same whether or not the address may
+            // sign in, so the form can't be used to find out who uses the app.
+            tc_require_method('POST');
+            $sameSite();
+            if (!EmailLinks::enabled()) {
+                tc_fail('Email sign-in isn\'t turned on here.', 404);
+            }
+            $problem = EmailLinks::configProblem();
+            if ($problem !== null) {
+                tc_fail('Email sign-in isn\'t set up yet.', 500, new RuntimeException($problem));
+            }
+            $in = tc_body();
+            $email = strtolower(tc_text($in['email'] ?? '', 254));
+            if (!Mailer::isAddress($email)) {
+                tc_fail('Enter a full email address, like name@example.com.', 400);
+            }
+            $sent = ['ok' => true, 'message' => 'If ' . $email . ' can sign in here, a link is on its way. It works for '
+                . (int)TC_EMAIL_LINK_MINUTES . ' minutes.'];
+            $links = new EmailLinks($db);
+            $allowed = $acc->mayGetEmailLink($email);
+            $why = $links->spend($email, (string)($_SERVER['REMOTE_ADDR'] ?? ''), time(), $allowed);
+            if ($why !== null) {
+                tc_fail($why, 429);
+            }
+            if (!$allowed) {
+                tc_respond($sent);
+            }
+            $site = EmailLinks::siteUrl();
+            $link = $site . '?signin=' . $links->create($email, time());
+            $view = is_string($in['view'] ?? null) ? $in['view'] : '';
+            if ($view !== 'generic' && isset(Kinds::enabled()[$view])) { // back to /vinyl or the like after signing in
+                $link .= '&view=' . rawurlencode($view);
+            }
+            [$subject, $body] = EmailLinks::message($link, (string)parse_url($site, PHP_URL_HOST));
             try {
-                $user = $acc->upsertUser($claims);
-                $acc->claimInvites((int)$user['id'], $email);
-                if ($allowlisted) {
-                    $acc->claimLegacyInventory($user);
-                }
-                $m = $acc->memberships((int)$user['id']);
-                $db->commit();
-            } catch (Throwable $e) {
-                $db->rollBack();
-                throw $e;
+                Mailer::send($email, $subject, $body);
+            } catch (MailException $e) {
+                tc_fail('The sign-in email couldn\'t be sent. Try again in a minute, or sign in with Google.', 502, $e);
             }
-            if (!$m && !$allowlisted) {
-                tc_fail('You don\'t have access to a collection yet.', 403);
+            tc_respond($sent);
+
+        case 'email_signin':
+            // The "Sign in" button on the page an emailed link opens.
+            tc_require_method('POST');
+            $sameSite();
+            if (!EmailLinks::enabled()) {
+                tc_fail('Email sign-in isn\'t turned on here.', 404);
             }
-            // No collection yet: the page opens on Your collections, ready to start one.
-            $s = $acc->createSession((int)$user['id'], $m ? $m[0]['id'] : null);
-            Accounts::setCookie($s['token'], time() + TC_SESSION_DAYS * 86400);
-            tc_respond(['ok' => true]);
+            $in = tc_body();
+            $token = is_string($in['token'] ?? null) ? $in['token'] : '';
+            $email = (new EmailLinks($db))->consume($token, time());
+            if ($email === null) {
+                tc_fail('That sign-in link has expired or was already used. Ask for a new one.', 401);
+            }
+            // Checked again: sharing may have been taken away since the link was sent.
+            if (!$acc->mayGetEmailLink($email)) {
+                tc_fail($email . ' isn\'t on the list for this app. Ask the owner to share a collection with this address.', 403);
+            }
+            $signIn(function () use ($acc, $email) {
+                return $acc->upsertEmailUser($email);
+            }, $email, Accounts::isAllowlisted($email));
 
         case 'logout':
             tc_require_method('POST');

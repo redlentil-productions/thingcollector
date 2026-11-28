@@ -31,7 +31,8 @@ $host = htmlspecialchars((string)($_SERVER['HTTP_HOST'] ?? 'this site'), ENT_QUO
 
     <h2>What’s kept</h2>
     <ul>
-      <li><b>Your Google account basics</b>: your email address, name, profile picture link and Google’s account number for you. Nothing else is asked of Google, and the app never sees your Google password.</li>
+      <li><b>Your email address</b>. If you sign in with Google, also your name, profile picture link and Google’s account number for you. Nothing else is asked of Google, and the app never sees your Google password.</li>
+      <li><b>Sign-in links</b>: if you ask for one by email, a scrambled (hashed) copy of the link and when it was sent, so it works only once and only for a few minutes. To stop the form being used to flood inboxes, the app counts sign-in emails per address and per IP address for an hour; both are stored scrambled and thrown away after two hours.</li>
       <li><b>What you put in</b>: your collections, everything in their inventories (including notes, condition and quantity), your locations, and who you share each collection with.</li>
       <li><b>Sign-ins</b>: one cookie keeps you signed in. The server stores only a scrambled (hashed) copy of it, with your browser’s name and when it was last used. Signing out deletes it.</li>
       <li><b>Lookup counts</b>: how many outside lookups you made today, so one person can’t use up the free services everyone shares. These counts are thrown away after two days.</li>
@@ -43,7 +44,8 @@ $host = htmlspecialchars((string)($_SERVER['HTTP_HOST'] ?? 'this site'), ENT_QUO
       <li><b>People you share a collection with</b> see that collection and its inventory, and can add to it. They see your email address in its sharing list.</li>
       <li><b>Lookup services</b>: when you scan or type something, the barcode, ISBN or set number is sent to Rebrickable (LEGO), UPCitemdb (other barcodes), Open Library (books) or MusicBrainz (CDs). Who you are isn’t sent. Answers are saved and reused for everyone, so a second scan of the same thing goes nowhere.</li>
       <li><b>Pictures, fonts and scripts</b> load in your browser from those services and their image hosts (such as the Cover Art Archive and Open Library covers), Google Fonts, cdnjs and jsDelivr. Like any website, they see your IP address when your browser fetches from them.</li>
-      <li><b>Google</b> sees that you signed in here.</li>
+      <li><b>Google</b> sees that you signed in here, if you sign in with Google.</li>
+      <li><b>Email</b>: a sign-in link you ask for passes through the site’s email provider and yours, like any email.</li>
       <li><b>The web host</b> (Hostinger) runs the server and keeps its usual access logs and backups.</li>
     </ul>
 

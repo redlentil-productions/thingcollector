@@ -36,7 +36,7 @@ return [
         'empty_batch' => 'Nothing scanned yet. Scanned CDs wait here until you add them to the inventory, so mistakes are easy to undo.',
         'search' => 'Search album, artist, label, catalog number, notes',
         'location_hint' => 'Locations group CDs by room, shelf, box or person.',
-        'share_hint' => 'Everyone listed can scan, edit and remove CDs. They sign in with the Google account for that email address.',
+        'share_hint' => 'Everyone listed can scan, edit and remove CDs. They sign in with that email address.',
         'camera_denied' => 'Camera permission was denied. Allow it in your browser settings, or type barcodes below.',
         'unreadable' => 'Couldn\'t read that as a barcode or a MusicBrainz release.',
         'search_none' => 'MusicBrainz found no albums matching that. Try fewer words, or add the CD by hand below.',

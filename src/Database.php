@@ -3,7 +3,7 @@
 final class Database
 {
     /** Bump when the schema changes, and add a migrateToVn() step. */
-    const SCHEMA_VERSION = 4;
+    const SCHEMA_VERSION = 5;
 
     /** @var PDO|null */
     private static $pdo = null;
@@ -50,6 +50,9 @@ final class Database
         }
         if (self::tableExists($pdo, 'locations') && !self::columnExists($pdo, 'locations', 'owner_user_id')) {
             self::migrateToV4($pdo);
+        }
+        if (self::tableExists($pdo, 'users') && self::columnNotNull($pdo, 'users', 'google_sub')) {
+            self::migrateToV5($pdo);
         }
         $sql = file_get_contents(TC_SCHEMA_PATH);
         if ($sql === false) {
@@ -338,6 +341,43 @@ final class Database
         }
     }
 
+    /**
+     * Version 5 adds sign-in by emailed link, so an account no longer needs a Google id:
+     * users.google_sub may be NULL. SQLite can't drop NOT NULL in place, so the table is
+     * rebuilt with the same rows and ids. The login_links table comes from schema.sql.
+     */
+    private static function migrateToV5(PDO $pdo): void
+    {
+        $pdo->exec('PRAGMA foreign_keys = OFF');
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            if (!self::columnNotNull($pdo, 'users', 'google_sub')) {
+                $pdo->exec('COMMIT'); // another request finished the upgrade while we waited
+                return;
+            }
+            $pdo->exec("CREATE TABLE users_v5 (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                google_sub TEXT UNIQUE,
+                email TEXT NOT NULL COLLATE NOCASE, name TEXT, picture TEXT,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                last_login_at TEXT)");
+            $pdo->exec('INSERT INTO users_v5 (id, google_sub, email, name, picture, created_at, last_login_at)
+                        SELECT id, google_sub, email, name, picture, created_at, last_login_at FROM users');
+            self::carrySequence($pdo, 'users', 'users_v5');
+            $pdo->exec('DROP TABLE users');
+            $pdo->exec('ALTER TABLE users_v5 RENAME TO users');
+
+            $bad = $pdo->query('PRAGMA foreign_key_check')->fetchAll();
+            if ($bad) {
+                throw new RuntimeException('Upgrade found broken references; nothing was changed.');
+            }
+            $pdo->exec('COMMIT');
+        } catch (Throwable $e) {
+            $pdo->exec('ROLLBACK');
+            throw $e;
+        }
+    }
+
     /** Keep AUTOINCREMENT counting from where the old table was, so ids of deleted rows aren't reused. */
     private static function carrySequence(PDO $pdo, string $from, string $to): void
     {
@@ -360,6 +400,16 @@ final class Database
         $st = $pdo->prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :n");
         $st->execute([':n' => $name]);
         return (bool)$st->fetchColumn();
+    }
+
+    private static function columnNotNull(PDO $pdo, string $table, string $column): bool
+    {
+        foreach ($pdo->query('PRAGMA table_info(' . $table . ')') as $col) {
+            if ($col['name'] === $column) {
+                return (int)$col['notnull'] === 1;
+            }
+        }
+        return false;
     }
 
     private static function columnExists(PDO $pdo, string $table, string $column): bool

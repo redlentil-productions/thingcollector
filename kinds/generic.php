@@ -24,7 +24,7 @@ return [
         'empty_batch' => 'Nothing added yet. New things wait here until you add them to the inventory, so mistakes are easy to undo.',
         'search' => 'Search name, maker, notes',
         'location_hint' => 'Locations group things by room, shelf, box or person.',
-        'share_hint' => 'Everyone listed can add, edit and remove things. They sign in with the Google account for that email address.',
+        'share_hint' => 'Everyone listed can add, edit and remove things. They sign in with that email address.',
         'camera_denied' => 'Camera permission was denied. Allow it in your browser settings, or add things by hand below.',
         'unreadable' => 'Couldn\'t read that as a barcode.',
         'no_lookup' => 'Give it a name to keep it. The barcode is kept with it.',

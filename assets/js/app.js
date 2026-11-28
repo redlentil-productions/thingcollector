@@ -88,9 +88,10 @@
     return {
       tab: 'drawers',
       me: ME,
+      view: ME.view || null, // { kind, name } at /vinyl, /cds ...: only that kind is shown
       kd: KD,
       manual: { title: '', creator: '', year: '' },
-      newDrawer: { name: '', kind: (ME.kinds[0] || {}).kind || '' },
+      newDrawer: { name: '', kind: (ME.view && ME.view.kind) || (ME.kinds[0] || {}).kind || '' },
       newDrawerOpen: false,
       share: { name: '', email: '', members: [] },
       sessionId: null,
@@ -123,6 +124,9 @@
         }
         var t = lsGet(LS.tab);
         if (t === 'drawers' || t === 'scan' || t === 'inventory' || t === 'locations' || t === 'sharing') this.tab = t;
+        // In a view, the open collection may be of another kind (switched elsewhere): start on the list.
+        if (!this.inView(this.currentCollection())) this.tab = 'drawers';
+        if (this.view && !this.shownCollections().length) this.newDrawerOpen = true;
         this.commitLocation = lsGet(ck(LS.location)) || '';
         this.share.name = this.collectionName();
         this.startWorker();
@@ -152,6 +156,18 @@
 
       // ---------------------------------------------------------- account
       hasCollection() { return !!this.me.collection_id; },
+      currentCollection() {
+        var id = this.me.collection_id;
+        return this.me.collections.find(function (x) { return x.id === id; }) || null;
+      },
+      /** Whether a collection belongs on this page: every one does, except in a view of another kind. */
+      inView(c) { return !this.view || (!!c && c.kind === this.view.kind); },
+      shownCollections() { return this.me.collections.filter(this.inView, this); },
+      /** After switching to (or creating) a collection: stay in this view if it fits, else go to the full app. */
+      reloadFor(kind) {
+        if (this.view && kind && kind !== this.view.kind) { window.location.href = document.baseURI; return; }
+        window.location.reload();
+      },
       collectionName() {
         var id = this.me.collection_id;
         var c = this.me.collections.find(function (x) { return x.id === id; });
@@ -159,7 +175,8 @@
       },
       async switchCollection(id) {
         if (this.camera.on) this.stopCamera();
-        try { await apiPost('api/auth.php?action=switch', { collection_id: parseInt(id, 10) }); window.location.reload(); }
+        var c = this.me.collections.find(function (x) { return x.id === parseInt(id, 10); });
+        try { await apiPost('api/auth.php?action=switch', { collection_id: parseInt(id, 10) }); this.reloadFor(c ? c.kind : null); }
         catch (e) { this.toast(e.message, 'error'); }
       },
       async signOut() {
@@ -642,7 +659,7 @@
       /** Where the open drawer sits on the drawers screen; its fill color follows from that. */
       drawerIndex() {
         var id = this.me.collection_id;
-        return Math.max(0, this.me.collections.findIndex(function (c) { return c.id === id; }));
+        return Math.max(0, this.shownCollections().findIndex(function (c) { return c.id === id; }));
       },
       newDrawerExample() {
         var k = this.newDrawer.kind;
@@ -691,7 +708,7 @@
         if (this.camera.on) this.stopCamera();
         try {
           await apiPost('api/auth.php?action=create_collection', { name: 'Books', kind: 'books' });
-          window.location.reload();
+          this.reloadFor('books');
         } catch (e) { this.toast(e.message, 'error'); }
       },
       async createDrawer() {
@@ -701,7 +718,7 @@
         try {
           await apiPost('api/auth.php?action=create_collection', { name: n, kind: this.newDrawer.kind });
           lsSet(LS.tab, 'scan'); // a new drawer opens ready to scan into
-          window.location.reload();
+          this.reloadFor(this.newDrawer.kind);
         } catch (e) { this.toast(e.message, 'error'); }
       },
 

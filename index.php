@@ -13,6 +13,19 @@ function h($s): string
     return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 }
 
+// /vinyl, /cds ... (see .htaccess; ?view= locally): the app showing one kind of collection.
+$view = null;
+if (isset($_GET['view']) && is_string($_GET['view']) && $_GET['view'] !== '') {
+    $enabled = Kinds::enabled();
+    if (!isset($enabled[$_GET['view']]) || $_GET['view'] === 'generic') { // "anything else" has no view of its own
+        header('Location: ' . Accounts::basePath(), true, 302);
+        exit;
+    }
+    $d = $enabled[$_GET['view']];
+    $view = ['kind' => $d['kind'], 'name' => $d['name']];
+}
+$titleSuffix = 'Thing Collector' . ($view ? ' · ' . $view['name'] : '');
+
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Frame-Options: DENY');
@@ -42,7 +55,8 @@ if ($auth === null || ($auth['collection_id'] === null && !Accounts::isAllowlist
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#eef1f4">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>Sign in · Thing Collector</title>
+<base href="<?= h(Accounts::basePath()) ?>">
+<title>Sign in · <?= h($titleSuffix) ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&amp;display=swap">
@@ -55,6 +69,7 @@ if ($auth === null || ($auth['collection_id'] === null && !Accounts::isAllowlist
   <div class="signin-card">
     <span class="mark big" aria-hidden="true"></span>
     <h1>Thing Collector</h1>
+    <?php if ($view) : ?><p class="view-name"><?= h($view['name']) ?></p><?php endif; ?>
     <p>An inventory of everything you collect. Scan a barcode and the details fill in, or add things by hand.</p>
     <?php if ($problem !== '') : ?><p class="err"><?= h($problem) ?></p><?php endif; ?>
     <?php if ($clientId === '') : ?>
@@ -99,14 +114,15 @@ function tcSignOut() {
 }
 
 // ------------------------------------------------------------------ the app
-$me = tc_me($auth, new Accounts(Database::connection()));
+$me = tc_me($auth, new Accounts(Database::connection())) + ['view' => $view];
 ?><!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#eef1f4">
-<title>Thing Collector</title>
+<base href="<?= h(Accounts::basePath()) ?>">
+<title><?= h($titleSuffix) ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&amp;display=swap">
@@ -126,7 +142,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
 <div class="app" x-data="tcApp()" x-cloak>
 
   <header class="top">
-    <a class="wordmark" href="#" @click.prevent="setTab('drawers')"><span class="mark" aria-hidden="true"></span>Thing Collector</a>
+    <a class="wordmark" href="#" @click.prevent="setTab('drawers')"><span class="mark" aria-hidden="true"></span>Thing Collector<span class="view-name" x-show="view" x-text="view ? view.name : ''"></span></a>
     <div class="account">
       <img class="avatar" x-show="me.user.picture" :src="me.user.picture" alt="" referrerpolicy="no-referrer" @error="$el.style.display='none'">
       <button class="link" @click="signOut()" :title="'Signed in as ' + me.user.email">Sign out</button>
@@ -135,11 +151,16 @@ $me = tc_me($auth, new Accounts(Database::connection()));
 
   <!-- ============================== DRAWERS ============================== -->
   <main x-show="tab==='drawers'" class="drawers">
-    <h1 class="page-title">Your collections</h1>
-    <p class="lede" x-show="me.collections.length > 0">Each collection holds one kind of thing. Open one to see its inventory or scan something into it.</p>
-    <p class="lede" x-show="me.collections.length === 0">Each collection holds one kind of thing. Start your first one: pick what goes in it and give it a name.</p>
+    <h1 class="page-title" x-text="view ? 'Your ' + view.name : 'Your collections'"></h1>
+    <template x-if="view">
+      <p class="lede"><span x-text="shownCollections().length ? 'Only your ' + view.name + ' collections are shown here.' : 'You have no ' + view.name + ' collection yet. Start one below.'"></span>
+        <a href="./">All collections</a></p>
+    </template>
+    <template x-if="!view">
+      <p class="lede" x-text="me.collections.length ? 'Each collection holds one kind of thing. Open one to see its inventory or scan something into it.' : 'Each collection holds one kind of thing. Start your first one: pick what goes in it and give it a name.'"></p>
+    </template>
     <div class="cabinet">
-      <template x-for="(c, i) in me.collections" :key="c.id">
+      <template x-for="(c, i) in shownCollections()" :key="c.id">
         <button type="button" class="drawer" :class="'fill-' + (i % 3) + (c.id === me.collection_id ? ' current' : '')"
                 :aria-current="c.id === me.collection_id ? 'true' : null" @click="openDrawer(c)">
           <span class="label">
@@ -174,7 +195,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
         </label>
         <div class="row">
           <button class="btn primary" :disabled="!newDrawer.name.trim()">Add collection</button>
-          <button type="button" class="btn" x-show="me.collections.length > 0" @click="newDrawerOpen = false">Cancel</button>
+          <button type="button" class="btn" x-show="shownCollections().length > 0" @click="newDrawerOpen = false">Cancel</button>
         </div>
       </form>
     </section>
@@ -196,7 +217,7 @@ $me = tc_me($auth, new Accounts(Database::connection()));
   </main>
 
   <div class="drawer-head" x-show="tab!=='drawers'">
-    <button class="link back" @click="setTab('drawers')">All collections</button>
+    <button class="link back" @click="setTab('drawers')" x-text="view ? 'All ' + view.name : 'All collections'"></button>
     <h1 class="page-title" x-text="collectionName()"></h1>
     <div class="drawer-band" :class="'fill-' + (drawerIndex() % 3)"></div>
   </div>

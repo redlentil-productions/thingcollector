@@ -269,6 +269,11 @@ textarea { width: 100%; resize: vertical; }
 .toast.error { background: var(--tc-white); color: var(--tc-red-text); border-left-color: var(--tc-red); }
 .toast.ok { border-left-color: var(--tc-red); }
 
+/* A kind's own page (/vinyl): its name after the wordmark, and on the sign-in card. */
+.wordmark .view-name { margin-left: var(--tc-s2); padding-left: var(--tc-s2); border-left: var(--tc-hairline); font-weight: 500; color: var(--tc-steel-text); }
+.signin-card .view-name { margin: calc(-1 * var(--tc-s1)) 0 var(--tc-s3); font-weight: 700; color: var(--tc-navy); }
+.lede a { color: var(--tc-navy); }
+
 /* ------------------------------------------------------------------ privacy page */
 .prose { max-width: 42rem; }
 .prose h2 { font-size: var(--tc-title); margin: var(--tc-s6) 0 var(--tc-s2); }

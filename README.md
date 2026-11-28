@@ -46,6 +46,13 @@ no build step. Works on phone, tablet or laptop. A hosted version will run at
 
    The PHP built-in server ignores `.htaccess`, so use it only for local testing.
 
+## One kind at a time
+
+`your-site/vinyl`, `/cds`, `/lego`, `/books` (any kind's name) open the same app showing
+only collections of that kind, with *New collection* set to it. Handy as a bookmark or
+home-screen icon for one collection. The root `.htaccess` maps these addresses, so they
+need Apache or LiteSpeed; with the PHP built-in server use `index.php?view=vinyl`.
+
 ## Opening it to anyone
 
 By default only the addresses in `TC_ALLOWED_EMAILS` (and people they share a collection

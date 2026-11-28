@@ -12,3 +12,12 @@ DirectoryIndex index.php
         Deny from all
     </IfModule>
 </FilesMatch>
+
+# thingcollector.app/vinyl, /cds, /lego ...: the same app showing one kind of collection.
+# index.php checks the name and sends anything else to the home page.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^([a-z][a-z0-9_]{0,29})/?$ index.php?view=$1 [QSA,L]
+</IfModule>

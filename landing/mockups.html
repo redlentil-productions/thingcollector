@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thing Collector — landing page mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=Archivo:wdth,wght@62..125,400..900&family=Big+Shoulders+Display:wght@500;800;900&family=Public+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  /* ============ Mockup switcher (not part of any design) ============ */
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body { margin: 0; }
+  .switcher {
+    position: fixed; z-index: 100; left: 50%; bottom: 16px; transform: translateX(-50%);
+    display: flex; gap: 4px; padding: 4px;
+    background: #ffffff; border: 1px solid #c9c9c9; border-radius: 999px;
+    box-shadow: 0 6px 20px rgba(0,0,0,.18);
+    font: 600 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .switcher button {
+    border: 0; background: transparent; color: #333; cursor: pointer;
+    padding: 10px 14px; border-radius: 999px; font: inherit; white-space: nowrap;
+  }
+  .switcher button[aria-pressed="true"] { background: #222; color: #fff; }
+  .switcher button:focus-visible { outline: 3px solid #4b7bec; outline-offset: 2px; }
+  .mock { display: none; }
+  .mock.on { display: block; }
+  @media (max-width: 520px) { .switcher button { padding: 10px 10px; font-size: 13px; } .switcher .long { display: none; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
+
+  /* =================================================================
+     A — Catalog, flattened
+     Steel-cabinet blues, flat drawer fronts as a grid, one card pulled.
+     ================================================================= */
+  .a {
+    --steel-0: #eef1f4; --steel-1: #c9d6e1; --steel-2: #8fb0c8; --steel-3: #4f7896;
+    --navy: #1f3a52; --ink: #14202b; --red: #d2453b; --white: #ffffff;
+    font-family: "Schibsted Grotesk", system-ui, sans-serif;
+    color: var(--ink); background: var(--steel-0);
+    font-size: 17px; line-height: 1.6;
+  }
+  .a a { color: inherit; }
+  .a .w { width: min(70rem, 100% - 2.5rem); margin-inline: auto; }
+  .a :focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+  .a-top { display: flex; justify-content: space-between; align-items: center; padding: 1.4rem 0; }
+  .a-mark { display: flex; align-items: center; gap: .6rem; font-weight: 800; font-size: 1.1rem; text-decoration: none; }
+  .a-mark i { width: 22px; height: 16px; background: var(--white); border-top: 3px solid var(--red); display: block; }
+  .a-top nav a { font-weight: 500; text-decoration: none; margin-left: 1.5rem; }
+  .a-top nav a:hover { text-decoration: underline; }
+
+  .a-hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 3.5rem; align-items: center; padding: 3rem 0 5rem; }
+  .a-hero h1 { font-size: clamp(2.5rem, 5.4vw, 4.4rem); line-height: 1.02; letter-spacing: -0.025em; font-weight: 800; margin: 0 0 1.4rem; }
+  .a-hero p { font-size: 1.2rem; max-width: 30rem; margin: 0 0 2rem; }
+  .a-btn { display: inline-block; background: var(--navy); color: var(--white) !important; text-decoration: none; font-weight: 700; padding: .9rem 1.5rem; border-radius: 4px; }
+  .a-btn:hover { background: var(--ink); }
+  .a-sub { margin-left: 1.2rem; font-size: .95rem; color: var(--steel-3); }
+
+  /* the cabinet: flat drawer fronts */
+  .a-cabinet { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; position: relative; }
+  .a-drawer { aspect-ratio: 4 / 3; background: var(--steel-2); display: grid; place-items: center; position: relative; }
+  .a-drawer:nth-child(3n+1) { background: var(--steel-3); }
+  .a-drawer:nth-child(3n+2) { background: var(--steel-2); }
+  .a-drawer:nth-child(3n) { background: var(--steel-1); }
+  .a-drawer span {
+    background: var(--white); font-weight: 700; font-size: .85rem;
+    padding: .25rem .7rem; min-width: 64%; text-align: center; border-left: 3px solid var(--red);
+  }
+  .a-drawer::after { content: ""; position: absolute; bottom: 16%; left: 50%; width: 26%; height: 5px; margin-left: -13%; background: rgba(20,32,43,.28); border-radius: 3px; }
+  .a-drawer.pulled { background: var(--navy); }
+  .a-drawer.pulled span { background: var(--white); }
+  .a-card {
+    position: absolute; left: 8%; right: -4%; top: 58%;
+    background: var(--white); padding: 1rem 1.2rem 1.2rem;
+    border-top: 4px solid var(--red);
+    animation: a-slide .7s cubic-bezier(.2,.8,.2,1) .3s both;
+  }
+  @keyframes a-slide { from { transform: translateY(-2.5rem); opacity: 0; } to { transform: none; opacity: 1; } }
+  .a-card .t { font-weight: 800; font-size: 1.05rem; }
+  .a-card dl { display: grid; grid-template-columns: auto 1fr; gap: .15rem 1rem; margin: .6rem 0 0; font-size: .9rem; }
+  .a-card dt { color: var(--steel-3); }
+  .a-card dd { margin: 0; }
+
+  .a-band { background: var(--white); padding: 5rem 0; }
+  .a h2 { font-size: clamp(1.8rem, 3.4vw, 2.6rem); line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 2.5rem; max-width: 18ch; font-weight: 800; }
+  .a-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; counter-reset: s; }
+  .a-steps li { counter-increment: s; border-left: 3px solid var(--red); padding-left: 1.1rem; }
+  .a-steps li::before { content: counter(s); display: block; font-weight: 800; font-size: 2.4rem; line-height: 1; color: var(--steel-2); margin-bottom: .7rem; }
+  .a-steps h3 { margin: 0 0 .3rem; font-size: 1.15rem; }
+  .a-steps p { margin: 0; max-width: 28ch; }
+
+  .a-kinds { padding: 5rem 0; }
+  .a-kindgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .a-kind { background: var(--white); padding: 1.3rem 1.2rem 1.4rem; border-top: 4px solid var(--steel-3); }
+  .a-kind:nth-child(2) { border-top-color: var(--steel-2); }
+  .a-kind:nth-child(3) { border-top-color: var(--navy); }
+  .a-kind:nth-child(4) { border-top-color: var(--red); }
+  .a-kind h3 { margin: 0 0 .3rem; font-size: 1.15rem; }
+  .a-kind p { margin: 0; font-size: .95rem; color: #3a4a58; }
+
+  .a-why { background: var(--navy); color: var(--white); padding: 5rem 0; }
+  .a-why h2 { color: var(--white); }
+  .a-whygrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 3rem; }
+  .a-whygrid div { border-top: 1px solid rgba(255,255,255,.25); padding: 1.2rem 0 1.6rem; }
+  .a-whygrid h3 { margin: 0 0 .3rem; font-size: 1.15rem; }
+  .a-whygrid p { margin: 0; color: var(--steel-1); max-width: 34ch; }
+  .a-end { padding: 5rem 0 6.5rem; text-align: center; }
+  .a-end h2 { margin: 0 auto 1.6rem; }
+  .a-foot { border-top: 1px solid var(--steel-1); padding: 1.5rem 0 5rem; font-size: .9rem; color: var(--steel-3); }
+
+  @media (max-width: 820px) {
+    .a-hero { grid-template-columns: 1fr; gap: 3rem; padding-bottom: 7rem; }
+    .a-steps, .a-whygrid { grid-template-columns: 1fr; }
+    .a-kindgrid { grid-template-columns: repeat(2, 1fr); }
+    .a-top nav { display: none; }
+    .a-sub { display: block; margin: .9rem 0 0; }
+  }
+
+  /* =================================================================
+     B — Things in common
+     Abstract shapes for each kind of thing; bold flat colour; wide type.
+     ================================================================= */
+  .b {
+    --cobalt: #2747d8; --sun: #f5c518; --mint: #2fb58e; --pink: #f28bb8; --ink: #1a1a1a; --paper: #ffffff; --mist: #f2f2f2;
+    font-family: "Archivo", system-ui, sans-serif; font-stretch: 100%;
+    color: var(--ink); background: var(--paper); font-size: 17px; line-height: 1.6;
+  }
+  .b a { color: inherit; }
+  .b .w { width: min(72rem, 100% - 2.5rem); margin-inline: auto; }
+  .b :focus-visible { outline: 3px solid var(--cobalt); outline-offset: 3px; }
+  .b-top { display: flex; justify-content: space-between; align-items: center; padding: 1.4rem 0; }
+  .b-mark { font-weight: 900; font-stretch: 125%; font-size: 1.15rem; text-decoration: none; letter-spacing: -0.01em; }
+  .b-top a.b-link { font-weight: 600; text-decoration: none; border-bottom: 2px solid var(--ink); }
+
+  .b-hero { padding: 2.5rem 0 4.5rem; }
+  .b-hero h1 {
+    font-weight: 900; font-stretch: 125%;
+    font-size: clamp(2.6rem, 7.6vw, 6.6rem); line-height: .95; letter-spacing: -0.035em;
+    margin: 0 0 2.5rem; max-width: 12ch;
+  }
+  .b-herorow { display: grid; grid-template-columns: 1fr 1.25fr; gap: 3rem; align-items: end; }
+  .b-herorow p { font-size: 1.2rem; max-width: 28rem; margin: 0 0 1.8rem; }
+  .b-btn { display: inline-block; background: var(--cobalt); color: #fff !important; text-decoration: none; font-weight: 800; font-stretch: 112%; padding: 1rem 1.6rem; border-radius: 999px; }
+  .b-btn:hover { background: var(--ink); }
+
+  /* the shelf of shapes */
+  .b-shelf { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .b-t { aspect-ratio: 1; background: var(--mist); position: relative; overflow: hidden; border-radius: 6px; }
+  .b-t > * { position: absolute; }
+  /* book: tall slab */
+  .shape-book { left: 32%; right: 32%; top: 14%; bottom: 14%; border-radius: 3px; }
+  .shape-book::after { content: ""; position: absolute; left: 0; right: 0; top: 18%; height: 8%; background: rgba(255,255,255,.55); }
+  /* brick: block with two studs */
+  .shape-brick { left: 16%; right: 16%; top: 40%; bottom: 20%; border-radius: 3px; }
+  .shape-brick::before, .shape-brick::after { content: ""; position: absolute; top: -26%; width: 22%; height: 26%; border-radius: 3px 3px 0 0; background: inherit; }
+  .shape-brick::before { left: 16%; } .shape-brick::after { right: 16%; }
+  /* disc: CD / record */
+  .shape-disc { left: 15%; right: 15%; top: 15%; bottom: 15%; border-radius: 50%; }
+  .shape-disc::after { content: ""; position: absolute; left: 42%; top: 42%; width: 16%; height: 16%; border-radius: 50%; background: var(--paper); }
+  /* anything: a plain triangle */
+  .shape-any { left: 20%; right: 20%; top: 18%; bottom: 22%; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .c-cobalt { background: var(--cobalt); } .c-sun { background: var(--sun); } .c-mint { background: var(--mint); } .c-pink { background: var(--pink); } .c-ink { background: var(--ink); }
+  .b-shelf .b-t { animation: b-pop .5s cubic-bezier(.3,1.4,.5,1) both; }
+  .b-shelf .b-t:nth-child(1) { animation-delay: .05s } .b-shelf .b-t:nth-child(2) { animation-delay: .1s } .b-shelf .b-t:nth-child(3) { animation-delay: .15s }
+  .b-shelf .b-t:nth-child(4) { animation-delay: .2s } .b-shelf .b-t:nth-child(5) { animation-delay: .25s } .b-shelf .b-t:nth-child(6) { animation-delay: .3s }
+  .b-shelf .b-t:nth-child(7) { animation-delay: .35s } .b-shelf .b-t:nth-child(8) { animation-delay: .4s } .b-shelf .b-t:nth-child(9) { animation-delay: .45s }
+  .b-shelf .b-t:nth-child(10) { animation-delay: .5s } .b-shelf .b-t:nth-child(11) { animation-delay: .55s } .b-shelf .b-t:nth-child(12) { animation-delay: .6s }
+  @keyframes b-pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  .b-sec { padding: 5rem 0; }
+  .b-sec.grey { background: var(--mist); }
+  .b h2 { font-weight: 900; font-stretch: 118%; font-size: clamp(1.9rem, 4vw, 3rem); line-height: 1.02; letter-spacing: -0.025em; margin: 0 0 2.5rem; max-width: 16ch; }
+  .b-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; counter-reset: s; }
+  .b-steps li { counter-increment: s; background: var(--paper); border-radius: 6px; padding: 1.6rem 1.5rem 1.8rem; }
+  .b-steps li::before { content: counter(s); display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--sun); font-weight: 900; margin-bottom: 1.1rem; }
+  .b-steps h3, .b-kinds h3, .b-why h3 { margin: 0 0 .35rem; font-weight: 800; font-stretch: 110%; font-size: 1.2rem; line-height: 1.25; }
+  .b-steps p, .b-kinds p, .b-why p { margin: 0; }
+
+  .b-kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem; }
+  .b-kinds .b-t { width: 5.5rem; margin-bottom: 1rem; }
+  .b-kinds p { color: #4a4a4a; }
+
+  .b-why { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2.5rem 3.5rem; }
+  .b-end { background: var(--cobalt); color: #fff; padding: 5rem 0 6.5rem; }
+  .b-end h2 { color: #fff; max-width: 18ch; }
+  .b-end .b-btn { background: var(--sun); color: var(--ink) !important; }
+  .b-end .b-btn:hover { background: #fff; }
+  .b-foot { padding: 1.6rem 0 5rem; font-size: .9rem; color: #555; }
+
+  @media (max-width: 820px) {
+    .b-herorow { grid-template-columns: 1fr; }
+    .b-shelf { grid-template-columns: repeat(4, 1fr); }
+    .b-steps, .b-why { grid-template-columns: 1fr; }
+    .b-kinds { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  /* =================================================================
+     C — Scan line
+     Two-colour risograph print: blue + fluorescent pink, multiply overlaps;
+     the barcode is the graphic.
+     ================================================================= */
+  .c {
+    --blue: #0078bf; --pink: #ff48b0; --paper: #fbfbf8; --ink: #0d3b66;
+    font-family: "Public Sans", system-ui, sans-serif;
+    color: var(--ink); background: var(--paper); font-size: 17px; line-height: 1.6;
+  }
+  .c a { color: inherit; }
+  .c .w { width: min(70rem, 100% - 2.5rem); margin-inline: auto; }
+  .c :focus-visible { outline: 3px solid var(--pink); outline-offset: 3px; }
+  .c-top { display: flex; justify-content: space-between; align-items: baseline; padding: 1.4rem 0; border-bottom: 2px solid var(--blue); }
+  .c-mark { font-family: "Big Shoulders Display", sans-serif; font-weight: 900; font-size: 1.7rem; letter-spacing: .01em; text-decoration: none; color: var(--blue); }
+  .c-top a.c-link { font-weight: 600; text-decoration: none; color: var(--blue); }
+
+  .c-hero { padding: 3.5rem 0 4rem; position: relative; }
+  .c-code { position: relative; height: clamp(11rem, 26vw, 19rem); display: flex; align-items: stretch; gap: 0; isolation: isolate; }
+  .c-code i { display: block; background: var(--blue); }
+  .c-code i.g { background: transparent; }
+  .c-scan {
+    position: absolute; left: -2%; right: -2%; height: 14%; top: 0;
+    background: var(--pink); mix-blend-mode: multiply;
+    animation: c-sweep 2.4s ease-in-out .3s 1 both;
+  }
+  @keyframes c-sweep { 0% { top: -14%; opacity: 0; } 15% { opacity: 1; } 70% { top: 86%; } 100% { top: 43%; } }
+  .c-hero h1 {
+    font-family: "Big Shoulders Display", sans-serif; font-weight: 900;
+    font-size: clamp(3rem, 9vw, 7.6rem); line-height: .86; letter-spacing: -0.005em;
+    margin: 1.6rem 0 0; color: var(--blue);
+  }
+  .c-hero h1 span { display: block; color: var(--pink); mix-blend-mode: multiply; margin-top: -0.05em; }
+  .c-intro { display: grid; grid-template-columns: 1.3fr 1fr; gap: 3rem; margin-top: 2.2rem; align-items: start; }
+  .c-intro p { font-size: 1.2rem; margin: 0; max-width: 32rem; }
+  .c-btn {
+    display: inline-block; font-family: "Big Shoulders Display", sans-serif; font-weight: 800; font-size: 1.45rem; letter-spacing: .02em;
+    color: var(--paper) !important; background: var(--blue); text-decoration: none; padding: .55rem 1.4rem .6rem;
+    box-shadow: 6px 6px 0 var(--pink);
+  }
+  .c-btn:hover { box-shadow: 3px 3px 0 var(--pink); transform: translate(3px, 3px); }
+  .c-note { display: block; margin-top: 1rem; font-size: .95rem; }
+
+  .c-sec { padding: 4.5rem 0; border-top: 2px solid var(--blue); }
+  .c h2 { font-family: "Big Shoulders Display", sans-serif; font-weight: 900; font-size: clamp(2.2rem, 5vw, 3.6rem); line-height: .95; margin: 0 0 2.2rem; color: var(--blue); max-width: 16ch; }
+  .c-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5rem; counter-reset: s; }
+  .c-steps li { counter-increment: s; }
+  .c-steps li::before {
+    content: counter(s); display: block; font-family: "Big Shoulders Display", sans-serif; font-weight: 900;
+    font-size: 5rem; line-height: .8; color: var(--pink); mix-blend-mode: multiply; margin-bottom: .6rem;
+  }
+  .c-steps h3, .c-why h3 { margin: 0 0 .3rem; font-size: 1.15rem; }
+  .c-steps p, .c-why p { margin: 0; max-width: 30ch; }
+
+  .c-kinds { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .c-kinds li {
+    list-style: none; font-family: "Big Shoulders Display", sans-serif; font-weight: 800; font-size: clamp(1.6rem, 3.6vw, 2.6rem);
+    line-height: 1; padding: .45rem 1rem .55rem; border: 2px solid var(--blue); color: var(--blue);
+  }
+  .c-kinds li.hot { background: var(--pink); border-color: var(--pink); color: var(--paper); }
+  .c-kinds { margin: 0 0 1.4rem; padding: 0; }
+  .c-kindnote { margin: 0; max-width: 40rem; }
+
+  .c-why { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2rem 3rem; }
+  .c-why div { padding-left: 1rem; border-left: 6px solid var(--pink); }
+  .c-end { padding: 5rem 0 6.5rem; background: var(--blue); color: var(--paper); }
+  .c-end h2 { color: var(--paper); }
+  .c-end .c-btn { background: var(--paper); color: var(--blue) !important; }
+  .c-foot { padding: 1.6rem 0 5rem; font-size: .9rem; }
+
+  @media (max-width: 820px) {
+    .c-intro, .c-steps, .c-why { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="switcher" role="group" aria-label="Choose a mockup">
+  <button type="button" data-show="a" aria-pressed="true">A<span class="long">: Catalog, flattened</span></button>
+  <button type="button" data-show="b" aria-pressed="false">B<span class="long">: Things in common</span></button>
+  <button type="button" data-show="c" aria-pressed="false">C<span class="long">: Scan line</span></button>
+</div>
+
+<!-- ============================ A ============================ -->
+<div class="mock a on" id="a">
+  <div class="w">
+    <header class="a-top">
+      <a class="a-mark" href="#a"><i aria-hidden="true"></i>Thing Collector</a>
+      <nav><a href="#a-how">How it works</a><a href="#a-why">Open source</a><a href="https://thingcollector.app">Sign in</a></nav>
+    </header>
+
+    <section class="a-hero">
+      <div>
+        <h1>A card catalog for everything you collect.</h1>
+        <p>Scan a barcode and the details fill in. A drawer for each collection, a card for every thing you own.</p>
+        <a class="a-btn" href="https://thingcollector.app">Start your catalog</a><span class="a-sub">Free and open source</span>
+      </div>
+      <div class="a-cabinet" aria-hidden="true">
+        <div class="a-drawer"><span>Comics</span></div>
+        <div class="a-drawer"><span>LEGO</span></div>
+        <div class="a-drawer"><span>CDs</span></div>
+        <div class="a-drawer pulled"><span>Books</span></div>
+        <div class="a-drawer"><span>Board games</span></div>
+        <div class="a-drawer"><span>Tools</span></div>
+        <div class="a-drawer"><span>Records</span></div>
+        <div class="a-drawer"><span>Stamps</span></div>
+        <div class="a-drawer"><span>Anything</span></div>
+        <div class="a-card">
+          <div class="t">Moby-Dick; or, The Whale</div>
+          <dl><dt>Author</dt><dd>Herman Melville</dd><dt>Shelf</dt><dd>Living room, top</dd><dt>Copies</dt><dd>1</dd></dl>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="a-band" id="a-how">
+    <div class="w">
+      <h2>Three steps from shelf to catalog</h2>
+      <ol class="a-steps">
+        <li><h3>Scan the barcode</h3><p>Point your camera at an ISBN, a LEGO box or a CD case.</p></li>
+        <li><h3>Check the card</h3><p>Title, author, set number or artist fill in. Add a location or notes.</p></li>
+        <li><h3>File it away</h3><p>The card goes into its drawer, ready to search and browse.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="a-kinds">
+    <div class="w">
+      <h2>A drawer for every collection</h2>
+      <div class="a-kindgrid">
+        <div class="a-kind"><h3>Books</h3><p>Looked up by ISBN from Open Library.</p></div>
+        <div class="a-kind"><h3>LEGO</h3><p>Box barcodes or set numbers, matched with Rebrickable.</p></div>
+        <div class="a-kind"><h3>CDs</h3><p>Disc barcodes matched with MusicBrainz.</p></div>
+        <div class="a-kind"><h3>Anything else</h3><p>Plain cards you fill in yourself.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="a-why" id="a-why">
+    <div class="w">
+      <h2>Built to be yours</h2>
+      <div class="a-whygrid">
+        <div><h3>Free and open source</h3><p>No subscription. Read the code, change it, share it.</p></div>
+        <div><h3>Runs on ordinary web hosting</h3><p>Upload a folder and it runs. No servers or containers to manage.</p></div>
+        <div><h3>Your data stays with you</h3><p>Everything lives in one database file you can download anytime.</p></div>
+        <div><h3>Share a drawer</h3><p>Invite family to scan into the same collection.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="a-end">
+    <div class="w">
+      <h2>Start with the next thing you pick up.</h2>
+      <a class="a-btn" href="https://thingcollector.app">Start your catalog</a>
+    </div>
+  </section>
+  <footer class="a-foot"><div class="w">Thing Collector. The app lives at <a href="https://thingcollector.app">thingcollector.app</a>.</div></footer>
+</div>
+
+<!-- ============================ B ============================ -->
+<div class="mock b" id="b">
+  <div class="w">
+    <header class="b-top">
+      <a class="b-mark" href="#b">Thing Collector</a>
+      <a class="b-link" href="https://thingcollector.app">Sign in</a>
+    </header>
+
+    <section class="b-hero">
+      <h1>All your things, finally on the record.</h1>
+      <div class="b-herorow">
+        <div>
+          <p>Books, LEGO, CDs and whatever else you can't stop collecting. Scan the barcode and Thing Collector fills in the rest.</p>
+          <a class="b-btn" href="https://thingcollector.app">Start collecting</a>
+        </div>
+        <div class="b-shelf" aria-hidden="true">
+          <div class="b-t"><div class="shape-book c-cobalt"></div></div>
+          <div class="b-t"><div class="shape-disc c-pink"></div></div>
+          <div class="b-t"><div class="shape-brick c-sun"></div></div>
+          <div class="b-t"><div class="shape-book c-mint"></div></div>
+          <div class="b-t"><div class="shape-any c-ink"></div></div>
+          <div class="b-t"><div class="shape-brick c-cobalt"></div></div>
+          <div class="b-t"><div class="shape-disc c-sun"></div></div>
+          <div class="b-t"><div class="shape-book c-pink"></div></div>
+          <div class="b-t"><div class="shape-brick c-mint"></div></div>
+          <div class="b-t"><div class="shape-disc c-cobalt"></div></div>
+          <div class="b-t"><div class="shape-book c-sun"></div></div>
+          <div class="b-t"><div class="shape-any c-pink"></div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="b-sec grey">
+    <div class="w">
+      <h2>Three steps, a few seconds each</h2>
+      <ol class="b-steps">
+        <li><h3>Scan it</h3><p>Use your phone's camera on the barcode, or type a number.</p></li>
+        <li><h3>Check it</h3><p>Title, creator, year and cover appear. Fix anything that's off.</p></li>
+        <li><h3>Keep it</h3><p>It joins the right collection, searchable from any device.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="b-sec">
+    <div class="w">
+      <h2>Made for whatever you collect</h2>
+      <div class="b-kinds">
+        <div><div class="b-t"><div class="shape-book c-cobalt"></div></div><h3>Books</h3><p>By ISBN, from Open Library.</p></div>
+        <div><div class="b-t"><div class="shape-brick c-sun"></div></div><h3>LEGO</h3><p>By box barcode or set number.</p></div>
+        <div><div class="b-t"><div class="shape-disc c-pink"></div></div><h3>CDs</h3><p>By disc barcode, from MusicBrainz.</p></div>
+        <div><div class="b-t"><div class="shape-any c-mint"></div></div><h3>Anything</h3><p>Add your own fields by hand.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="b-sec grey">
+    <div class="w">
+      <h2>Yours, all the way down</h2>
+      <div class="b-why">
+        <div><h3>Free and open source</h3><p>No subscription and no paywalled collection types.</p></div>
+        <div><h3>Runs on ordinary web hosting</h3><p>Upload a folder to almost any host. No servers to manage.</p></div>
+        <div><h3>Your data stays with you</h3><p>One database file you can download whenever you like.</p></div>
+        <div><h3>Better together</h3><p>Share a collection with family and scan into it from any phone.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="b-end">
+    <div class="w">
+      <h2>What will you collect first?</h2>
+      <a class="b-btn" href="https://thingcollector.app">Start collecting</a>
+    </div>
+  </section>
+  <footer class="b-foot"><div class="w">Thing Collector. The app lives at <a href="https://thingcollector.app">thingcollector.app</a>.</div></footer>
+</div>
+
+<!-- ============================ C ============================ -->
+<div class="mock c" id="c">
+  <div class="w">
+    <header class="c-top">
+      <a class="c-mark" href="#c">THING COLLECTOR</a>
+      <a class="c-link" href="https://thingcollector.app">Sign in</a>
+    </header>
+
+    <section class="c-hero">
+      <div class="c-code" id="c-code" aria-hidden="true"><div class="c-scan"></div></div>
+      <h1>Scan it.<span>It's cataloged.</span></h1>
+      <div class="c-intro">
+        <p>Thing Collector turns the barcode on a book, a LEGO box or a CD into a complete record of what you own. Free, open source, and yours.</p>
+        <div>
+          <a class="c-btn" href="https://thingcollector.app">START SCANNING</a>
+          <span class="c-note">Works on any phone, tablet or laptop.</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="c-sec">
+    <div class="w">
+      <h2>From barcode to record</h2>
+      <ol class="c-steps">
+        <li><h3>Scan the barcode</h3><p>The camera reads it in a second. No barcode? Type the number.</p></li>
+        <li><h3>Check the details</h3><p>Title, creator, year and cover come back from open databases.</p></li>
+        <li><h3>Keep the record</h3><p>Search, sort and export your collection from anywhere.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="c-sec">
+    <div class="w">
+      <h2>What it reads today</h2>
+      <ul class="c-kinds">
+        <li class="hot">BOOKS</li><li>LEGO</li><li>CDS</li><li>ANYTHING ELSE</li>
+      </ul>
+      <p class="c-kindnote">Books come from Open Library, LEGO from Rebrickable and CDs from MusicBrainz. For everything else, make your own records.</p>
+    </div>
+  </section>
+
+  <section class="c-sec">
+    <div class="w">
+      <h2>No catch</h2>
+      <div class="c-why">
+        <div><h3>Free and open source</h3><p>No subscription. Read the code, change it, share it.</p></div>
+        <div><h3>Runs on ordinary web hosting</h3><p>Upload a folder and it runs. No servers to manage.</p></div>
+        <div><h3>Your data stays with you</h3><p>One database file you can download anytime.</p></div>
+        <div><h3>Shared collections</h3><p>Invite family to scan into the same collection.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="c-end">
+    <div class="w">
+      <h2>Pick something up. Scan it.</h2>
+      <a class="c-btn" href="https://thingcollector.app">START SCANNING</a>
+    </div>
+  </section>
+  <footer class="c-foot"><div class="w">Thing Collector. The app lives at <a href="https://thingcollector.app">thingcollector.app</a>.</div></footer>
+</div>
+
+<script>
+  (function () {
+    // Build C's barcode: deterministic bar widths so it looks like a real code.
+    var code = document.getElementById('c-code');
+    var pattern = [3,1,1,1,2,2,1,1,3,2,1,1,1,3,2,1,2,1,1,2,3,1,1,1,1,2,2,3,1,1,2,1,1,3,1,2,2,1,1,1,3,1,2,2,1,1,1,2,3,1,1,2,1,2,1,1,3,1,1,1];
+    pattern.forEach(function (n, i) {
+      var b = document.createElement('i');
+      if (i % 2) b.className = 'g';
+      b.style.flex = String(n);
+      code.insertBefore(b, code.lastElementChild);
+    });
+
+    // Mockup switcher, with #a / #b / #c in the address.
+    var btns = Array.prototype.slice.call(document.querySelectorAll('.switcher button'));
+    function show(id, push) {
+      document.querySelectorAll('.mock').forEach(function (m) { m.classList.toggle('on', m.id === id); });
+      btns.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.show === id ? 'true' : 'false'); });
+      if (push) history.replaceState(null, '', '#' + id);
+      window.scrollTo(0, 0);
+    }
+    btns.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.show, true); }); });
+    var start = (location.hash || '').replace('#', '').charAt(0);
+    if (['a','b','c'].indexOf(start) >= 0) show(start, false);
+  })();
+</script>
+</body>
+</html>

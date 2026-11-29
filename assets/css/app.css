@@ -214,8 +214,8 @@ textarea { width: 100%; resize: vertical; }
 
 /* ------------------------------------------------------------------ item detail: one large catalog card */
 .sheet-backdrop {
-  position: fixed; inset: 0; z-index: 10; overflow-y: auto; display: flex; align-items: flex-start; justify-content: center;
-  padding: max(4vh, var(--tc-s4)) var(--tc-s3) var(--tc-s6); background: rgba(20, 32, 43, .45);
+  position: fixed; inset: 0; z-index: 30; overflow-y: auto; display: flex; align-items: flex-start; justify-content: center;
+  padding: max(4vh, var(--tc-s4)) var(--tc-s3) calc(var(--tc-s8) + env(safe-area-inset-bottom)); background: rgba(20, 32, 43, .45);
 }
 .catalog-card {
   position: relative; width: min(46rem, 100%); background: var(--tc-white); border-top: var(--tc-rule-strong) solid var(--tc-red);
@@ -299,7 +299,9 @@ textarea { width: 100%; resize: vertical; }
 /* collection tiles: the label holds a shared icon (left), name and count, and the gear (right) */
 .drawer { cursor: default; }
 .drawer .open { position: absolute; inset: 0; z-index: 0; }
-.drawer .label.tag-row { position: relative; z-index: 1; width: 86%; min-width: 0; padding: .3rem 44px; text-align: center; }
+.drawer .label.tag-row { position: relative; z-index: 1; width: 86%; min-width: 0; padding: .3rem 44px; text-align: center; pointer-events: none; }
+/* The label opens the collection like the rest of the tile; only its two buttons take clicks. */
+.drawer .label .ic { pointer-events: auto; }
 .label .ltext small { white-space: nowrap; }
 .ic { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: var(--tc-radius-control);
   background: none; color: var(--tc-steel-3); cursor: pointer; position: relative; padding: 0; }

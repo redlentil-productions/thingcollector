@@ -885,6 +885,18 @@
           title: '', display_id: '', image_url: '', details: {}, fixing: false, fixNum: '', fixName: '', fixCreator: '', fixYear: '', needsName: false, choosing: false, releases: [] };
         this.queue.unshift(item);
         if (cid) this.send(item);
+        this.showBatch();
+      },
+      /** On a phone the batch sits below the camera: after a capture, scroll down to it and the Add button. */
+      showBatch() {
+        if (!window.matchMedia('(max-width: 760px)').matches) return;
+        // After the new row is drawn (two frames), so the bottom really is the bottom.
+        this.$nextTick(function () {
+          requestAnimationFrame(function () { requestAnimationFrame(function () {
+            var el = document.querySelector('.scanbody-in');
+            if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+          }); });
+        });
       },
       /** A capture that could go to several collections: the person picked one. */
       chooseFor(it) {
@@ -924,6 +936,7 @@
         var keep = { clientId: item.clientId, cid: item.cid, fixing: false, fixNum: '', fixName: '', fixCreator: '', fixYear: '', needsName: false, choosing: false, releases: [], choose: '' };
         Object.assign(item, d, keep, { key: d.item_key || item.key });
         if (d.status === 'found') this.flashCamera();
+        this.showBatch(); // the row grew with what the lookup found
       },
       submitTyped() {
         var v = this.typed.trim();
@@ -1022,6 +1035,7 @@
         }).then(function (d) {
           self.queue.unshift(self.fromServer(d, c.id));
           self.manual = { title: '', creator: '', year: '' };
+          self.showBatch();
         }).catch(function (e) { self.toast(e.message, 'error'); });
       },
       statusLabel(it) {

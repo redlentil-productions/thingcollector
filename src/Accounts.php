@@ -211,21 +211,33 @@ final class Accounts
         }
     }
 
+    /**
+     * The collections this person can open. `name` is what to call each one (see
+     * Kinds::collectionName); `owner` names whoever shared it, for ones that aren't theirs.
+     */
     public function memberships(int $userId): array
     {
         $st = $this->db->prepare(
             "SELECT c.id, c.name, c.kind, m.role,
                     (SELECT COUNT(*) FROM items s WHERE s.collection_id = c.id) AS item_count,
-                    (SELECT COUNT(*) FROM collection_members o WHERE o.collection_id = c.id AND o.id <> m.id) AS others
+                    (SELECT COUNT(*) FROM collection_members o WHERE o.collection_id = c.id AND o.id <> m.id) AS others,
+                    (SELECT COALESCE(NULLIF(u.name, ''), o.email) FROM collection_members o LEFT JOIN users u ON u.id = o.user_id
+                      WHERE o.collection_id = c.id AND o.role = 'owner' ORDER BY o.id LIMIT 1) AS owner
                FROM collection_members m JOIN collections c ON c.id = m.collection_id
-              WHERE m.user_id = :u
-              ORDER BY (m.role = 'owner') DESC, c.name COLLATE NOCASE"
+              WHERE m.user_id = :u"
         );
         $st->execute([':u' => $userId]);
-        return array_map(function ($r) {
-            return ['id' => (int)$r['id'], 'name' => $r['name'], 'kind' => $r['kind'], 'role' => $r['role'],
+        $out = array_map(function ($r) {
+            return ['id' => (int)$r['id'], 'name' => Kinds::collectionName((string)$r['kind'], (string)$r['name']),
+                'kind' => $r['kind'], 'named' => Kinds::get((string)$r['kind'])['named'], 'role' => $r['role'],
+                'owner' => $r['role'] === 'owner' ? null : $r['owner'],
                 'item_count' => (int)$r['item_count'], 'others' => (int)$r['others']];
         }, $st->fetchAll());
+        // Their own first, then by name, then oldest first among same-named ones.
+        usort($out, function ($a, $b) {
+            return [$a['role'] !== 'owner', strtolower($a['name']), $a['id']] <=> [$b['role'] !== 'owner', strtolower($b['name']), $b['id']];
+        });
+        return $out;
     }
 
     public function role(int $userId, int $collectionId)

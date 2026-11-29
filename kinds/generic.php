@@ -9,6 +9,7 @@ return [
     'blurb' => 'Anything else, filled in by hand.',
     'source' => null,
     'manual' => true,
+    'named' => true, // "Anything else" says nothing, so these collections get their own name
 
     'words' => [
         'one' => 'thing',

@@ -280,7 +280,7 @@ function tc_me(array $ctx, Accounts $acc): array
         'role' => $ctx['role'],
         'kind' => $ctx['collection_id'] !== null ? Kinds::client($acc->collectionKind((int)$ctx['collection_id'])) : null,
         'kinds' => array_values(array_map(function ($d) {
-            return ['kind' => $d['kind'], 'name' => $d['name'], 'blurb' => $d['blurb']];
+            return ['kind' => $d['kind'], 'name' => $d['name'], 'blurb' => $d['blurb'], 'named' => $d['named']];
         }, Kinds::enabled())),
     ];
 }

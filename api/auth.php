@@ -128,6 +128,9 @@ try {
             tc_require_method('POST');
             $ctx = tc_require_auth();
             $requireOwner($ctx);
+            if (!Kinds::get($acc->collectionKind((int)$ctx['collection_id']))['named']) {
+                tc_fail('This collection is called after its kind, so it can\'t be renamed.', 400);
+            }
             $in = tc_body();
             $name = tc_text($in['name'] ?? '', 200);
             $len = tc_strlen($name);
@@ -162,14 +165,16 @@ try {
             tc_require_method('POST');
             $ctx = tc_require_auth(false);
             $in = tc_body();
-            $name = tc_text($in['name'] ?? '', 200);
-            $len = tc_strlen($name);
-            if ($len < 1 || $len > 60) {
-                tc_fail('Collection names must be 1 to 60 characters.', 400);
-            }
             $kind = is_string($in['kind'] ?? null) ? $in['kind'] : '';
             if (!isset(Kinds::enabled()[$kind])) {
                 tc_fail('That kind of collection isn\'t available here.', 400);
+            }
+            // Only a `named` kind takes a name; the rest are called after their kind.
+            $def = Kinds::get($kind);
+            $name = $def['named'] ? tc_text($in['name'] ?? '', 200) : $def['name'];
+            $len = tc_strlen($name);
+            if ($len < 1 || $len > 60) {
+                tc_fail('Collection names must be 1 to 60 characters.', 400);
             }
             if (count($acc->memberships($ctx['user_id'])) >= 50) {
                 tc_fail('That\'s a lot of collections. Remove one before adding another.', 409);

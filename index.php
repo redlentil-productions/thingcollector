@@ -157,7 +157,7 @@ $me = tc_me($auth, new Accounts(Database::connection())) + ['view' => $view];
         <a href="./">All collections</a></p>
     </template>
     <template x-if="!view">
-      <p class="lede" x-text="me.collections.length ? 'Each collection holds one kind of thing. Open one to see its inventory or scan something into it.' : 'Each collection holds one kind of thing. Start your first one: pick what goes in it and give it a name.'"></p>
+      <p class="lede" x-text="me.collections.length ? 'Each collection holds one kind of thing. Open one to see its inventory or scan something into it.' : 'Each collection holds one kind of thing. Start your first one: pick what goes in it.'"></p>
     </template>
     <div class="cabinet">
       <template x-for="(c, i) in shownCollections()" :key="c.id">
@@ -165,7 +165,7 @@ $me = tc_me($auth, new Accounts(Database::connection())) + ['view' => $view];
                 :aria-current="c.id === me.collection_id ? 'true' : null" @click="openDrawer(c)">
           <span class="label">
             <b x-text="c.name"></b>
-            <small x-text="drawerCount(c) + (c.role === 'owner' ? '' : ' · shared with you')"></small>
+            <small x-text="drawerCount(c) + (c.role === 'owner' ? '' : ' · shared by ' + (c.owner || 'someone else'))"></small>
           </span>
         </button>
       </template>
@@ -190,11 +190,11 @@ $me = tc_me($auth, new Accounts(Database::connection())) + ['view' => $view];
             </template>
           </div>
         </fieldset>
-        <label class="field">Name
-          <input type="text" x-ref="newDrawerName" x-model="newDrawer.name" maxlength="60" :placeholder="'e.g. ' + newDrawerExample()">
+        <label class="field" x-show="newDrawerNamed()">Name
+          <input type="text" x-ref="newDrawerName" x-model="newDrawer.name" maxlength="60" placeholder="e.g. Board games">
         </label>
         <div class="row">
-          <button class="btn primary" :disabled="!newDrawer.name.trim()">Add collection</button>
+          <button class="btn primary" :disabled="!newDrawer.kind || (newDrawerNamed() && !newDrawer.name.trim())">Add collection</button>
           <button type="button" class="btn" x-show="shownCollections().length > 0" @click="newDrawerOpen = false">Cancel</button>
         </div>
       </form>
@@ -483,13 +483,14 @@ $me = tc_me($auth, new Accounts(Database::connection())) + ['view' => $view];
 
   <!-- ============================== SHARING ============================== -->
   <main x-show="tab==='sharing'" class="panel sharing">
-    <section class="share-card">
+    <!-- Only "Anything else" collections have a name of their own; the rest are called after their kind. -->
+    <section class="share-card" x-show="me.role!=='owner' || collectionNamed()">
       <h2>Collection name</h2>
       <form class="row" x-show="me.role==='owner'" @submit.prevent="renameCollection()">
         <input type="text" x-model="share.name" maxlength="60" aria-label="Collection name">
         <button class="btn primary" :disabled="!share.name.trim() || share.name.trim() === collectionName()">Rename collection</button>
       </form>
-      <p x-show="me.role!=='owner'"><b x-text="collectionName()"></b> <span class="hint">(shared with you)</span></p>
+      <p x-show="me.role!=='owner'"><b x-text="collectionName()"></b> <span class="hint" x-text="'(shared with you by ' + ((currentCollection() || {}).owner || 'its owner') + ')'"></span></p>
     </section>
 
     <section class="share-card">

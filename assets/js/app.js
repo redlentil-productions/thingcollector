@@ -661,12 +661,14 @@
         var id = this.me.collection_id;
         return Math.max(0, this.shownCollections().findIndex(function (c) { return c.id === id; }));
       },
-      newDrawerExample() {
+      /** Whether the kind picked for a new collection asks for a name (only "Anything else"). */
+      newDrawerNamed() {
         var k = this.newDrawer.kind;
-        if (k === 'generic' || !k) return 'Board games';
         var d = this.me.kinds.find(function (x) { return x.kind === k; });
-        return d ? d.name : 'Board games';
+        return !!(d && d.named);
       },
+      /** Whether the open collection has a name of its own, rather than its kind's. */
+      collectionNamed() { var c = this.currentCollection(); return !!(c && c.named); },
       booksCollection() {
         return this.me.collections.find(function (c) { return c.kind === 'books'; }) || null;
       },
@@ -707,13 +709,13 @@
         if (!this.me.kinds.some(function (k) { return k.kind === 'books'; })) { this.toast('Books aren\u2019t offered on this site.', 'error'); return; }
         if (this.camera.on) this.stopCamera();
         try {
-          await apiPost('api/auth.php?action=create_collection', { name: 'Books', kind: 'books' });
+          await apiPost('api/auth.php?action=create_collection', { kind: 'books' });
           this.reloadFor('books');
         } catch (e) { this.toast(e.message, 'error'); }
       },
       async createDrawer() {
-        var n = this.newDrawer.name.trim();
-        if (!n || !this.newDrawer.kind) return;
+        var n = this.newDrawerNamed() ? this.newDrawer.name.trim() : '';
+        if (!this.newDrawer.kind || (this.newDrawerNamed() && !n)) return;
         if (this.camera.on) this.stopCamera();
         try {
           await apiPost('api/auth.php?action=create_collection', { name: n, kind: this.newDrawer.kind });

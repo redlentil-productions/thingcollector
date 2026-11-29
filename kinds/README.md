@@ -37,7 +37,8 @@ return [
 | Key | Meaning |
 |---|---|
 | `kind` | Stored with every collection and card. Never rename it once used. |
-| `name` | What people pick when they start a collection. |
+| `name` | What people pick when they start a collection, and what its collections are called. |
+| `named` | Optional. `true` asks for a name when a collection of this kind is started, and lets its owner rename it (generic uses this). Otherwise collections take the kind's `name`. |
 | `blurb` | Optional. One sentence under the name when choosing a kind, e.g. "Looked up by ISBN from Open Library." |
 | `source` | Lookup source: `lego`, `books`, `music` (MusicBrainz), or `null` for none. `cds` is the older name for `music`. |
 | `music_format` | With `source => 'music'`: `CD`, `Vinyl` or `Cassette`, the format chosen when a barcode or album has several releases. |

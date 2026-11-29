@@ -65,6 +65,17 @@ final class Kinds
         return ['kind' => $kind, 'name' => ucfirst($kind), 'source' => null] + $fallback;
     }
 
+    /**
+     * What a collection is called. A collection of a named kind (LEGO, Books ...) is
+     * called after its kind; only kinds with `named` (Anything else, and unknown kinds)
+     * keep the name their owner gave them.
+     */
+    public static function collectionName(string $kind, string $stored): string
+    {
+        $def = self::get($kind);
+        return $def['named'] && trim($stored) !== '' ? $stored : $def['name'];
+    }
+
     /** The lookup source for a kind's drawer. */
     public static function source(string $kind, InventoryRepository $repo): LookupSource
     {
@@ -210,6 +221,7 @@ final class Kinds
             'blurb' => isset($def['blurb']) ? (string)$def['blurb'] : null,
             'source' => $def['source'] ?? null,
             'manual' => (bool)($def['manual'] ?? false),
+            'named' => (bool)($def['named'] ?? false),
             'text_search' => !empty($def['source']) && !empty($def['text_search']),
             'music_format' => in_array($def['source'] ?? null, ['music', 'cds'], true) ? (string)($def['music_format'] ?? 'CD') : null,
             'display_id' => $def['display_id'] ?? 'as_is',

@@ -205,9 +205,24 @@ final class Accounts
     /** The locations this person owns (every collection they own uses them). */
     public function ownLocations(int $userId): array
     {
-        $st = $this->db->prepare('SELECT name, note, created_at FROM locations WHERE owner_user_id = :u ORDER BY name COLLATE NOCASE');
+        $st = $this->db->prepare(
+            "SELECT l.id, l.parent_id, l.name, l.note, l.created_at,
+                    (SELECT GROUP_CONCAT(m.email, ', ') FROM location_members m WHERE m.location_id = l.id) AS shared_with
+               FROM locations l WHERE l.owner_user_id = :u ORDER BY l.name COLLATE NOCASE"
+        );
         $st->execute([':u' => $userId]);
-        return $st->fetchAll();
+        $rows = $st->fetchAll();
+        // "House › Living room": where each place sits.
+        $byId = array_column($rows, null, 'id');
+        foreach ($rows as &$r) {
+            $path = [];
+            for ($p = $r['parent_id']; $p !== null && isset($byId[$p]); $p = $byId[$p]['parent_id']) {
+                array_unshift($path, $byId[$p]['name']);
+            }
+            $r['inside'] = implode(' › ', $path);
+        }
+        unset($r);
+        return $rows;
     }
 
     /**

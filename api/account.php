@@ -44,14 +44,15 @@ try {
                 $summary['collections'][] = $entry;
             }
             $locs = $acc->ownLocations($uid);
-            $zip->addFromString('locations.csv', tc_csv(['Location', 'Note', 'Added'], array_map(function ($l) {
-                return [$l['name'], $l['note'], $l['created_at']];
+            $zip->addFromString('locations.csv', tc_csv(['Location', 'Inside', 'Note', 'Shared with', 'Added'], array_map(function ($l) {
+                return [$l['name'], $l['inside'], $l['note'], $l['shared_with'], $l['created_at']];
             }, $locs)));
             $zip->addFromString('account.json', json_encode($summary, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
             $zip->addFromString('README.txt', "Everything Thing Collector holds for " . $user['email'] . ", exported " . $summary['exported_at'] . ".\n\n"
                 . "collections/  one spreadsheet (CSV) per collection you own or that is shared with you\n"
                 . "locations.csv  your locations\n"
-                . "account.json  your account, and who each of your collections is shared with\n");
+                . "account.json  your account, and who each of your collections is shared with\n"
+                . "(locations.csv says which place each one is inside, and who each place is shared with.)\n");
             $zip->close();
             header('Content-Type: application/zip');
             header('Content-Disposition: attachment; filename="thing-collector-' . gmdate('Y-m-d') . '.zip"');

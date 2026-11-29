@@ -91,7 +91,7 @@
       view: ME.view || null, // { kind, name } at /vinyl, /cds ...: only that kind is shown
       kd: KD,
       manual: { title: '', creator: '', year: '' },
-      newDrawer: { name: '', kind: (ME.view && ME.view.kind) || (ME.kinds[0] || {}).kind || '' },
+      newDrawer: { name: '', kind: '' }, // kind chosen in init(), from the kinds still free
       newDrawerOpen: false,
       share: { name: '', email: '', members: [] },
       sessionId: null,
@@ -115,6 +115,8 @@
 
       // Alpine calls init() by itself. Don't add x-init too, or everything starts twice.
       async init() {
+        var free = this.availableKinds(), vk = this.view && this.view.kind;
+        this.newDrawer.kind = (vk && free.some(function (k) { return k.kind === vk; })) ? vk : ((free[0] || {}).kind || '');
         if (!this.hasCollection()) {
           // A new account, or the last collection was deleted: start one first.
           this.tab = 'drawers'; this.newDrawerOpen = true;
@@ -660,6 +662,20 @@
       drawerIndex() {
         var id = this.me.collection_id;
         return Math.max(0, this.shownCollections().findIndex(function (c) { return c.id === id; }));
+      },
+      /**
+       * Kinds a new collection can be: one of each per owner, except kinds that take a
+       * name of their own ("Anything else"), which can be started as often as wanted.
+       */
+      availableKinds() {
+        var owned = this.me.collections.filter(function (c) { return c.role === 'owner' && !c.named; })
+          .map(function (c) { return c.kind; });
+        return this.me.kinds.filter(function (k) { return k.named || owned.indexOf(k.kind) < 0; });
+      },
+      /** Whether to offer "New collection": a kind is free, and in a view (/vinyl ...) it's that one. */
+      canStartDrawer() {
+        var free = this.availableKinds(), vk = this.view && this.view.kind;
+        return vk ? free.some(function (k) { return k.kind === vk; }) : free.length > 0;
       },
       /** Whether the kind picked for a new collection asks for a name (only "Anything else"). */
       newDrawerNamed() {

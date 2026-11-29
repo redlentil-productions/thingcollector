@@ -155,6 +155,17 @@ final class Accounts
         return (string)($st->fetchColumn() ?: 'lego');
     }
 
+    /** Whether this person already owns a collection of this kind. */
+    public function ownsKind(int $userId, string $kind): bool
+    {
+        $st = $this->db->prepare(
+            "SELECT 1 FROM collection_members m JOIN collections c ON c.id = m.collection_id
+              WHERE m.user_id = :u AND m.role = 'owner' AND c.kind = :k LIMIT 1"
+        );
+        $st->execute([':u' => $userId, ':k' => $kind]);
+        return $st->fetchColumn() !== false;
+    }
+
     /** A new drawer of the given kind, owned by this person. Returns its id. */
     public function createCollection(int $userId, string $email, string $name, string $kind): int
     {

@@ -169,7 +169,7 @@ $me = tc_me($auth, new Accounts(Database::connection())) + ['view' => $view];
           </span>
         </button>
       </template>
-      <button type="button" class="drawer new" x-show="me.kinds.length > 0" :aria-expanded="newDrawerOpen ? 'true' : 'false'"
+      <button type="button" class="drawer new" x-show="canStartDrawer()" :aria-expanded="newDrawerOpen ? 'true' : 'false'"
               @click="newDrawerOpen = !newDrawerOpen; if (newDrawerOpen) $nextTick(function () { $refs.newDrawerName.focus(); })">
         <span class="label"><b>New collection</b></span>
       </button>
@@ -181,7 +181,7 @@ $me = tc_me($auth, new Accounts(Database::connection())) + ['view' => $view];
         <fieldset class="kind-pick">
           <legend>What goes in it?</legend>
           <div class="kind-tiles">
-            <template x-for="k in me.kinds" :key="k.kind">
+            <template x-for="k in availableKinds()" :key="k.kind">
               <label class="kind-tile" :class="{ chosen: newDrawer.kind === k.kind }">
                 <input type="radio" name="new-kind" :value="k.kind" x-model="newDrawer.kind">
                 <b x-text="k.name"></b>

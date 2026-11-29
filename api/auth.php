@@ -169,8 +169,12 @@ try {
             if (!isset(Kinds::enabled()[$kind])) {
                 tc_fail('That kind of collection isn\'t available here.', 400);
             }
-            // Only a `named` kind takes a name; the rest are called after their kind.
+            // Only a `named` kind takes a name; the rest are called after their kind, so
+            // each person owns at most one of each (a shared one doesn't count).
             $def = Kinds::get($kind);
+            if (!$def['named'] && $acc->ownsKind((int)$ctx['user_id'], $kind)) {
+                tc_fail('You already have a ' . $def['name'] . ' collection.', 409);
+            }
             $name = $def['named'] ? tc_text($in['name'] ?? '', 200) : $def['name'];
             $len = tc_strlen($name);
             if ($len < 1 || $len > 60) {

@@ -1,6 +1,6 @@
--- Thing Collector schema, version 4 (any kind of collection; locations shared by an owner's collections).
+-- Thing Collector schema, version 5 (any kind of collection; nested locations that can be shared).
 -- Every statement is IF NOT EXISTS, so re-running is harmless.
--- Older databases are upgraded by Database::migrateToV2() .. migrateToV4() before this runs.
+-- Older databases are upgraded by Database::migrateToV2() .. migrateToV5() before this runs.
 
 -- ---------------------------------------------------------------- accounts
 
@@ -60,20 +60,55 @@ CREATE TABLE IF NOT EXISTS kv_cache (
 
 -- ---------------------------------------------------------------- catalog
 
--- Where things live, or whose they are ("Elliott's room", "Basement bin 3"). A location
--- belongs to a person and every collection they own uses it. Only a collection with no
--- owner yet (the pre-accounts inventory, until its admin signs in) has its own.
+-- Where things live, or whose they are ("Elliott's room", "Basement bin 3"). Locations nest
+-- (House > Living room > Bookcase), up to Locations::MAX_DEPTH levels. Every place in a tree
+-- belongs to one person, the tree's owner, and holds things from any collection. Only a
+-- collection with no owner yet (the pre-accounts inventory, until its admin signs in) has
+-- its own. Deleting a place moves the places inside it up a level first (the app does that).
 CREATE TABLE IF NOT EXISTS locations (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     owner_user_id  INTEGER REFERENCES users(id) ON DELETE CASCADE,
     collection_id  INTEGER REFERENCES collections(id) ON DELETE CASCADE,
+    parent_id      INTEGER REFERENCES locations(id),
     name           TEXT NOT NULL COLLATE NOCASE,
     note           TEXT,
     created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     CHECK ((owner_user_id IS NULL) <> (collection_id IS NULL))
 );
-CREATE UNIQUE INDEX IF NOT EXISTS idx_locations_owner_name ON locations(owner_user_id, name) WHERE owner_user_id IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS idx_locations_collection_name ON locations(collection_id, name) WHERE collection_id IS NOT NULL;
+-- Names are unique among the places directly inside the same place (or at the top level).
+CREATE UNIQUE INDEX IF NOT EXISTS idx_locations_owner_parent_name ON locations(owner_user_id, IFNULL(parent_id, 0), name) WHERE owner_user_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_locations_collection_parent_name ON locations(collection_id, IFNULL(parent_id, 0), name) WHERE collection_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_locations_parent ON locations(parent_id);
+
+-- Who a location is shared with, which shares everything inside it too. Like
+-- collection_members: invites are by email, and user_id fills in at first sign-in.
+-- The owner isn't listed; that's locations.owner_user_id.
+CREATE TABLE IF NOT EXISTS location_members (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    location_id    INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+    email          TEXT NOT NULL COLLATE NOCASE,
+    user_id        INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    added_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    UNIQUE (location_id, email)
+);
+CREATE INDEX IF NOT EXISTS idx_location_members_user ON location_members(user_id);
+CREATE INDEX IF NOT EXISTS idx_location_members_email ON location_members(email);
+
+-- A member's suggestion to rename, move or delete a place they can't change themselves.
+-- The owner approves or dismisses it; its author can withdraw it while it's open.
+-- new_parent_id NULL with action 'move' means "to the top level".
+CREATE TABLE IF NOT EXISTS location_suggestions (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    location_id    INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+    user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    action         TEXT NOT NULL CHECK (action IN ('rename','move','delete')),
+    new_name       TEXT,
+    new_parent_id  INTEGER REFERENCES locations(id) ON DELETE CASCADE,
+    status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','approved','dismissed','withdrawn')),
+    created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    decided_at     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_location_suggestions_loc ON location_suggestions(location_id, status);
 
 -- Batch
 CREATE TABLE IF NOT EXISTS capture_sessions (

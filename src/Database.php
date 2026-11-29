@@ -3,7 +3,7 @@
 final class Database
 {
     /** Bump when the schema changes, and add a migrateToVn() step. */
-    const SCHEMA_VERSION = 4;
+    const SCHEMA_VERSION = 5;
 
     /** @var PDO|null */
     private static $pdo = null;
@@ -50,6 +50,9 @@ final class Database
         }
         if (self::tableExists($pdo, 'locations') && !self::columnExists($pdo, 'locations', 'owner_user_id')) {
             self::migrateToV4($pdo);
+        }
+        if (self::tableExists($pdo, 'locations') && !self::columnExists($pdo, 'locations', 'parent_id')) {
+            self::migrateToV5($pdo);
         }
         $sql = file_get_contents(TC_SCHEMA_PATH);
         if ($sql === false) {
@@ -331,6 +334,30 @@ final class Database
             if ($bad) {
                 throw new RuntimeException('Upgrade found broken references; nothing was changed.');
             }
+            $pdo->exec('COMMIT');
+        } catch (Throwable $e) {
+            $pdo->exec('ROLLBACK');
+            throw $e;
+        }
+    }
+
+    /**
+     * Version 5 nests locations: each gets a parent (none yet, so every existing location
+     * stays at the top level), and names only need to differ among the places inside the
+     * same place. The new tables for sharing locations and for suggestions come from
+     * schema.sql. Nobody's access changes: a location is shared only when its owner shares it.
+     */
+    private static function migrateToV5(PDO $pdo): void
+    {
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            if (self::columnExists($pdo, 'locations', 'parent_id')) {
+                $pdo->exec('COMMIT'); // another request finished the upgrade while we waited
+                return;
+            }
+            $pdo->exec('ALTER TABLE locations ADD COLUMN parent_id INTEGER REFERENCES locations(id)');
+            $pdo->exec('DROP INDEX IF EXISTS idx_locations_owner_name');
+            $pdo->exec('DROP INDEX IF EXISTS idx_locations_collection_name');
             $pdo->exec('COMMIT');
         } catch (Throwable $e) {
             $pdo->exec('ROLLBACK');

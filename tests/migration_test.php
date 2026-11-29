@@ -135,7 +135,7 @@ $out = openWithApp($path);
 check($out === 'opened', 'the app opens the database and upgrades it' . ($out === 'opened' ? '' : ": $out"));
 
 $db = db($path);
-check((int)val($db, 'PRAGMA user_version') === 4, 'schema version is 4');
+check((int)val($db, 'PRAGMA user_version') === 5, 'schema version is 5');
 $t = tables($db);
 foreach (['items', 'lookup_cache', 'lego_themes', 'barcode_map', 'capture_items'] as $want) {
     check(in_array($want, $t, true), "table $want exists");
@@ -261,12 +261,55 @@ echo "Fresh install\n";
 $fresh = $tmp . '/fresh.db';
 $out = openWithApp($fresh);
 $db = db($fresh);
-check($out === 'opened' && (int)val($db, 'PRAGMA user_version') === 4, 'a new database starts at version 4');
+check($out === 'opened' && (int)val($db, 'PRAGMA user_version') === 5, 'a new database starts at version 5');
+check(in_array('location_members', tables($db), true) && in_array('location_suggestions', tables($db), true), 'with the tables for sharing locations and suggestions');
 check(in_array('items', tables($db), true) && !in_array('sets', tables($db), true), 'with items and no sets table');
 check(glob($tmp . '/fresh.v*-backup-*.db') === [], 'and no backup, since there was nothing to keep');
 $db = null;
 
-// ---------------------------------------------------------------- 3. optional: a copy of a real database
+// ---------------------------------------------------------------- 3. version 4 (flat locations) to 5 (nested)
+echo "Upgrading a version 4 database\n";
+$p4 = $tmp . '/v4.db';
+$v4 = db($p4);
+$v4->exec(file_get_contents($app . '/tests/fixtures/schema-v4.sql'));
+$v4->exec('PRAGMA user_version = 4');
+$v4->exec(<<<'SQL'
+INSERT INTO users (id, google_sub, email, name) VALUES (1, 'g1', 'a@example.com', 'A'), (2, 'g2', 'b@example.com', 'B');
+INSERT INTO collections (id, name, kind) VALUES (1, 'Books', 'books');
+INSERT INTO collection_members (collection_id, email, user_id, role) VALUES (1, 'a@example.com', 1, 'owner'), (1, 'b@example.com', 2, 'member');
+INSERT INTO locations (id, owner_user_id, name, note) VALUES (1, 1, 'Shelf', 'top'), (2, 1, 'Box', NULL), (3, 2, 'Shelf', NULL);
+INSERT INTO items (id, collection_id, kind, identifier, title, location_id) VALUES (1, 1, 'books', '9780000000002', 'A book', 1);
+SQL);
+$before4 = $v4->query('SELECT id, owner_user_id, collection_id, name, note FROM locations ORDER BY id')->fetchAll();
+$v4 = null;
+$out = openWithApp($p4);
+$db = db($p4);
+check($out === 'opened' && (int)val($db, 'PRAGMA user_version') === 5, 'the app upgrades it to version 5' . ($out === 'opened' ? '' : ": $out"));
+check($db->query('SELECT id, owner_user_id, collection_id, name, note FROM locations ORDER BY id')->fetchAll() === $before4
+    && (int)val($db, 'SELECT COUNT(*) FROM locations WHERE parent_id IS NOT NULL') === 0, 'every location is kept, at the top level');
+check((int)val($db, 'SELECT location_id FROM items WHERE id = 1') === 1, 'things stay where they were');
+check((int)val($db, 'SELECT COUNT(*) FROM location_members') === 0, 'nobody gains access to anyone\'s locations');
+$db->exec("INSERT INTO locations (owner_user_id, parent_id, name) VALUES (1, 2, 'Shelf')");
+check(true, 'the same name is fine inside another place');
+$dupe = true;
+try {
+    $db->exec("INSERT INTO locations (owner_user_id, parent_id, name) VALUES (1, 2, 'SHELF')");
+    $dupe = false;
+} catch (PDOException $e) {
+}
+$dupeTop = true;
+try {
+    $db->exec("INSERT INTO locations (owner_user_id, name) VALUES (1, 'shelf')");
+    $dupeTop = false;
+} catch (PDOException $e) {
+}
+check($dupe && $dupeTop, 'but not twice in the same place, or twice at the top level');
+check($db->query('PRAGMA foreign_key_check')->fetchAll() === [] && val($db, 'PRAGMA integrity_check') === 'ok', 'no broken references, integrity ok');
+$db = null;
+$out = openWithApp($p4);
+check($out === 'opened', 'opening it again is harmless');
+
+// ---------------------------------------------------------------- 4. optional: a copy of a real database
 if (isset($argv[1])) {
     echo "Upgrading a copy of {$argv[1]}\n";
     $real = $tmp . '/real.db';

@@ -43,10 +43,19 @@ final class Accounts
         return $first !== '' && strcasecmp(trim($first), $email) === 0;
     }
 
+    /** Whether a collection or a location has been shared with this address. */
     public function hasInvite(string $email): bool
     {
-        $st = $this->db->prepare('SELECT 1 FROM collection_members WHERE email = :e LIMIT 1');
-        $st->execute([':e' => $email]);
+        $st = $this->db->prepare('SELECT 1 FROM collection_members WHERE email = :e1 UNION SELECT 1 FROM location_members WHERE email = :e2 LIMIT 1');
+        $st->execute([':e1' => $email, ':e2' => $email]);
+        return (bool)$st->fetchColumn();
+    }
+
+    /** Whether any location is shared with this person (they may have no collection at all). */
+    public function hasSharedLocation(int $userId): bool
+    {
+        $st = $this->db->prepare('SELECT 1 FROM location_members WHERE user_id = :u LIMIT 1');
+        $st->execute([':u' => $userId]);
         return (bool)$st->fetchColumn();
     }
 
@@ -76,8 +85,10 @@ final class Accounts
     /** Invitations are by email; attach them to the account the first time it signs in. */
     public function claimInvites(int $userId, string $email): void
     {
-        $st = $this->db->prepare('UPDATE collection_members SET user_id = :u WHERE email = :e AND user_id IS NULL');
-        $st->execute([':u' => $userId, ':e' => $email]);
+        foreach (['collection_members', 'location_members'] as $t) {
+            $st = $this->db->prepare("UPDATE $t SET user_id = :u WHERE email = :e AND user_id IS NULL");
+            $st->execute([':u' => $userId, ':e' => $email]);
+        }
     }
 
     /**
@@ -194,9 +205,24 @@ final class Accounts
     /** The locations this person owns (every collection they own uses them). */
     public function ownLocations(int $userId): array
     {
-        $st = $this->db->prepare('SELECT name, note, created_at FROM locations WHERE owner_user_id = :u ORDER BY name COLLATE NOCASE');
+        $st = $this->db->prepare(
+            "SELECT l.id, l.parent_id, l.name, l.note, l.created_at,
+                    (SELECT GROUP_CONCAT(m.email, ', ') FROM location_members m WHERE m.location_id = l.id) AS shared_with
+               FROM locations l WHERE l.owner_user_id = :u ORDER BY l.name COLLATE NOCASE"
+        );
         $st->execute([':u' => $userId]);
-        return $st->fetchAll();
+        $rows = $st->fetchAll();
+        // "House › Living room": where each place sits.
+        $byId = array_column($rows, null, 'id');
+        foreach ($rows as &$r) {
+            $path = [];
+            for ($p = $r['parent_id']; $p !== null && isset($byId[$p]); $p = $byId[$p]['parent_id']) {
+                array_unshift($path, $byId[$p]['name']);
+            }
+            $r['inside'] = implode(' › ', $path);
+        }
+        unset($r);
+        return $rows;
     }
 
     /**
@@ -213,6 +239,7 @@ final class Accounts
             $this->db->prepare("DELETE FROM collections WHERE id IN
                 (SELECT collection_id FROM collection_members WHERE user_id = :u AND role = 'owner')")->execute([':u' => $userId]);
             $this->db->prepare('DELETE FROM collection_members WHERE user_id = :u OR email = :e')->execute([':u' => $userId, ':e' => $email]);
+            $this->db->prepare('DELETE FROM location_members WHERE user_id = :u OR email = :e')->execute([':u' => $userId, ':e' => $email]);
             $this->db->prepare('DELETE FROM users WHERE id = :u')->execute([':u' => $userId]); // sessions and locations cascade
             LookupLimits::forget($this->db, $userId);
             $this->db->commit();

@@ -43,7 +43,8 @@ try {
 // ------------------------------------------------------------------ sign-in page
 // Someone with no collection may still start one, unless they were only ever invited
 // (not on the allowlist) and the sharing has since been taken away.
-if ($auth === null || ($auth['collection_id'] === null && !Accounts::isAllowlisted($auth['email']))) {
+if ($auth === null || ($auth['collection_id'] === null && !Accounts::isAllowlisted($auth['email'])
+        && !(new Accounts(Database::connection()))->hasSharedLocation((int)$auth['user_id']))) {
     if ($auth !== null) {
         $problem = 'You don\'t have access to any collection right now. Ask its owner to share it with ' . $auth['email'] . '.';
     }
@@ -139,446 +140,273 @@ $me = tc_me($auth, new Accounts(Database::connection())) + ['view' => $view];
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/alpinejs/3.14.1/cdn.min.js"></script>
 </head>
 <body>
-<div class="app" x-data="tcApp()" x-cloak>
+<div class="app" x-data="tcApp()" x-cloak :class="{ 'is-locked': locked() }">
 
   <header class="top">
-    <a class="wordmark" href="#" @click.prevent="setTab('drawers')"><span class="mark" aria-hidden="true"></span>Thing Collector<span class="view-name" x-show="view" x-text="view ? view.name : ''"></span></a>
-    <div class="account">
-      <img class="avatar" x-show="me.user.picture" :src="me.user.picture" alt="" referrerpolicy="no-referrer" @error="$el.style.display='none'">
-      <button class="link" @click="signOut()" :title="'Signed in as ' + me.user.email">Sign out</button>
-    </div>
+    <a class="wordmark" href="#collections"><span class="mark" aria-hidden="true"></span><span class="wm">Thing Collector</span><span class="view-name" x-show="view" x-text="view ? view.name : ''"></span></a>
+    <nav class="toptabs" aria-label="Main">
+      <a href="#collections" :aria-current="tabOf()==='collections' ? 'page' : null">Collections</a>
+      <a href="#locations" :aria-current="tabOf()==='locations' ? 'page' : null">Locations</a>
+      <a href="#account" class="acct" :aria-current="tabOf()==='account' ? 'page' : null" :aria-label="'Your account: ' + (me.user.name || me.user.email)" :title="me.user.name || me.user.email">
+        <img class="avatar" x-show="me.user.picture" :src="me.user.picture" alt="" referrerpolicy="no-referrer" @error="$el.style.display='none'">
+        <span class="badge" x-show="!me.user.picture" x-text="initial(me.user)"></span>
+      </a>
+    </nav>
   </header>
 
-  <!-- ============================== DRAWERS ============================== -->
-  <main x-show="tab==='drawers'" class="drawers">
-    <h1 class="page-title" x-text="view ? 'Your ' + view.name : 'Your collections'"></h1>
-    <template x-if="view">
-      <p class="lede"><span x-text="shownCollections().length ? 'Only your ' + view.name + ' collections are shown here.' : 'You have no ' + view.name + ' collection yet. Start one below.'"></span>
-        <a href="./">All collections</a></p>
-    </template>
-    <template x-if="!view">
-      <p class="lede" x-text="me.collections.length ? 'Each collection holds one kind of thing. Open one to see its inventory or scan something into it.' : 'Each collection holds one kind of thing. Start your first one: pick what goes in it.'"></p>
-    </template>
+  <!-- ============================== COLLECTIONS ============================== -->
+  <main x-show="page==='collections'" class="home">
     <div class="cabinet">
       <template x-for="(c, i) in shownCollections()" :key="c.id">
-        <button type="button" class="drawer" :class="'fill-' + (i % 3) + (c.id === me.collection_id ? ' current' : '')"
-                :aria-current="c.id === me.collection_id ? 'true' : null" @click="openDrawer(c)">
-          <span class="label">
-            <b x-text="c.name"></b>
-            <small x-text="drawerCount(c) + (c.role === 'owner' ? '' : ' · shared by ' + (c.owner || 'someone else'))"></small>
-          </span>
-        </button>
-      </template>
-      <button type="button" class="drawer new" x-show="canStartDrawer()" :aria-expanded="newDrawerOpen ? 'true' : 'false'"
-              @click="newDrawerOpen = !newDrawerOpen; if (newDrawerOpen) $nextTick(function () { $refs.newDrawerName.focus(); })">
-        <span class="label"><b>New collection</b></span>
-      </button>
-    </div>
-
-    <section class="panel-white new-drawer" x-show="newDrawerOpen" x-transition.opacity.duration.200ms>
-      <h2>New collection</h2>
-      <form @submit.prevent="createDrawer()">
-        <fieldset class="kind-pick">
-          <legend>What goes in it?</legend>
-          <div class="kind-tiles">
-            <template x-for="k in availableKinds()" :key="k.kind">
-              <label class="kind-tile" :class="{ chosen: newDrawer.kind === k.kind }">
-                <input type="radio" name="new-kind" :value="k.kind" x-model="newDrawer.kind">
-                <b x-text="k.name"></b>
-                <span x-show="k.blurb" x-text="k.blurb"></span>
-              </label>
-            </template>
+        <div class="drawer" :class="'fill-' + (i % 3)">
+          <a class="open" :href="'#c/' + c.id" :aria-label="'Open ' + c.name"></a>
+          <div class="label tag-row">
+            <button type="button" class="ic shared" x-show="c.others > 0 || c.role !== 'owner'" :class="{ on: pop && pop.key === 'col:' + c.id }"
+                    @click="openPop($event, 'col', c.id)" :aria-label="'Shared: who has access to ' + c.name" title="Shared"><?php include __DIR__ . '/assets/icons/people.svg'; ?></button>
+            <span class="ltext"><b x-text="c.name"></b><small x-text="drawerCount(c)"></small></span>
+            <button type="button" class="ic gear" @click="openColSettings(c.id)" :aria-label="c.name + ' settings'"><?php include __DIR__ . '/assets/icons/gear.svg'; ?></button>
           </div>
-        </fieldset>
-        <label class="field" x-show="newDrawerNamed()">Name
-          <input type="text" x-ref="newDrawerName" x-model="newDrawer.name" maxlength="60" placeholder="e.g. Board games">
-        </label>
-        <div class="row">
-          <button class="btn primary" :disabled="!newDrawer.kind || (newDrawerNamed() && !newDrawer.name.trim())">Add collection</button>
-          <button type="button" class="btn" x-show="shownCollections().length > 0" @click="newDrawerOpen = false">Cancel</button>
         </div>
-      </form>
-    </section>
-
-    <section class="your-account" aria-labelledby="account-title">
-      <h2 id="account-title">Your account</h2>
-      <div class="share-card">
-        <h3>Your data</h3>
-        <p class="hint">Signed in as <b x-text="me.user.email"></b>. Download a ZIP with a spreadsheet for every collection you can open, your locations, and who your collections are shared with.</p>
-        <div class="row"><a class="btn" href="api/account.php?action=export">Download all my data</a></div>
-      </div>
-      <div class="share-card danger-zone">
-        <h3>Delete my account</h3>
-        <p class="hint">Removes every collection you own and its whole inventory, even ones shared with other people, plus your locations. Collections others shared with you stay theirs. It can’t be undone.</p>
-        <div class="row"><button class="btn danger" @click="deleteAccount()">Delete my account…</button></div>
-      </div>
-      <p class="hint"><a href="privacy.php">Privacy</a> · <a href="https://github.com/redlentil-productions/thingcollector" rel="noopener">Source code</a></p>
-    </section>
-  </main>
-
-  <div class="drawer-head" x-show="tab!=='drawers'">
-    <button class="link back" @click="setTab('drawers')" x-text="view ? 'All ' + view.name : 'All collections'"></button>
-    <h1 class="page-title" x-text="collectionName()"></h1>
-    <div class="drawer-band" :class="'fill-' + (drawerIndex() % 3)"></div>
-  </div>
-  <div class="totals" x-show="tab!=='drawers' && totals.items > 0">
-    <span><b x-text="totals.items.toLocaleString()"></b> <span x-text="totals.items === 1 ? kd.words.one : kd.words.many"></span></span>
-    <span x-show="totals.copies !== totals.items"><b x-text="totals.copies.toLocaleString()"></b> <span x-text="kd.words.copies"></span></span>
-    <template x-for="f in kindFields('total')" :key="f.key">
-      <span><b x-text="(totals[f.key] || 0).toLocaleString()"></b> <span x-text="f.total"></span></span>
-    </template>
-  </div>
-
-  <nav class="tabs" role="tablist" x-show="tab!=='drawers'">
-    <button role="tab" :aria-selected="tab==='scan'" @click="setTab('scan')">Scan
-      <span class="pill" x-show="batchCount() > 0" x-text="batchCount()"></span></button>
-    <button role="tab" :aria-selected="tab==='inventory'" @click="setTab('inventory')">Inventory</button>
-    <button role="tab" :aria-selected="tab==='locations'" @click="setTab('locations')">Locations</button>
-    <button role="tab" :aria-selected="tab==='sharing'" @click="setTab('sharing')">Sharing</button>
-  </nav>
-
-  <!-- ============================== SCAN ============================== -->
-  <main x-show="tab==='scan'" class="panel scan">
-    <section class="camera-card">
-      <div class="viewfinder" :class="{ on: camera.on, mirrored: camera.mirrored }">
-        <video id="bs-video" playsinline muted></video>
-        <div class="reticle" x-show="camera.on"><span></span></div>
-        <div class="cam-off" x-show="!camera.on">
-          <p x-show="!camera.error" x-text="kd.words.scan_hint"></p>
-          <p class="err" x-show="camera.error" x-text="camera.error"></p>
-          <button class="btn primary" @click="startCamera()">Start camera</button>
-        </div>
-        <div class="flash" x-show="camera.flash" x-transition.opacity.duration.300ms></div>
-      </div>
-      <div class="cam-controls" x-show="camera.on">
-        <button class="btn" @click="stopCamera()">Stop</button>
-        <button class="btn" x-show="camera.count > 1" @click="nextCamera()">Switch camera</button>
-        <span class="hint" x-text="camera.label"></span>
-      </div>
-    </section>
-
-    <section class="manual">
-      <form @submit.prevent="submitTyped()" class="row" x-show="kd.has_source">
-        <input type="text" :inputmode="kd.text_search ? 'text' : 'numeric'" autocomplete="off" x-model="typed"
-               @keydown.escape="clearAlbumSearch()"
-               :placeholder="kd.words.type_placeholder" :aria-label="kd.words.type_label">
-        <button class="btn primary" :disabled="!typed.trim()">Add</button>
-      </form>
-      <p class="hint" x-show="kd.has_source && kd.words.type_hint" x-text="kd.words.type_hint"></p>
-
-      <div class="album-results" x-show="albumSearch.loading || albumSearch.done" aria-live="polite">
-        <p class="hint" x-show="albumSearch.loading">Searching MusicBrainz…</p>
-        <p class="hint" x-show="albumSearch.done && !albumSearch.albums.length" x-text="kd.words.search_none"></p>
-        <template x-if="albumSearch.albums.length">
-          <div>
-            <p class="hint"><span x-text="'Pick the album. Its likeliest ' + kd.words.one + ' goes in the batch, and you can change the release there.'"></span></p>
-            <ul>
-              <template x-for="a in albumSearch.albums" :key="a.id">
-                <li><button type="button" @click="pickAlbum(a)"><b x-text="a.title"></b><span x-text="albumLine(a)"></span></button></li>
-              </template>
-            </ul>
-          </div>
-        </template>
-        <button type="button" class="link" x-show="!albumSearch.loading" @click="clearAlbumSearch()">Close</button>
-      </div>
-
-      <form class="manual-add" x-show="kd.manual" @submit.prevent="addManual()">
-        <p class="hint" x-text="kd.words.manual_hint"></p>
-        <div class="row">
-          <input type="text" x-model="manual.title" maxlength="200" :placeholder="kd.words.title" :aria-label="kd.words.title">
-          <input type="text" x-show="kd.words.creator" x-model="manual.creator" maxlength="200" :placeholder="kd.words.creator" :aria-label="kd.words.creator">
-          <input type="number" x-model="manual.year" :min="kd.year_min" max="2100" placeholder="Year" aria-label="Year" class="year">
-          <button class="btn primary" :disabled="!manual.title.trim()">Add</button>
-        </div>
-      </form>
-
-      <details class="import" x-show="kd.words.import" :open="importOpen" @toggle="importOpen = $event.target.open">
-        <summary x-text="kd.words.import"></summary>
-        <p class="hint" x-text="kd.words.import_hint"></p>
-        <textarea rows="6" x-model="importText" :placeholder="kd.words.import_example"></textarea>
-        <div class="row">
-          <label class="btn file">Choose file…<input type="file" accept=".txt,.csv,text/plain,text/csv" @change="loadImportFile($event)"></label>
-          <span class="hint" x-text="importSummary()"></span>
-          <button class="btn primary" @click="runImport()" :disabled="importParsed().length === 0">Add to batch</button>
-        </div>
-      </details>
-    </section>
-
-    <section class="batch">
-      <div class="batch-head">
-        <h2>This batch</h2>
-        <span class="hint" x-text="batchSummary()"></span>
-      </div>
-      <p class="empty" x-show="queue.length === 0" x-text="kd.words.empty_batch"></p>
-
-      <template x-for="it in queue" :key="it.clientId">
-        <article class="item" :class="'st-' + it.status">
-          <div class="thumb">
-            <img x-show="it.image_url" :src="it.image_url" alt="" loading="lazy" @error="$el.style.visibility='hidden'">
-            <span x-show="!it.image_url" class="nothumb"></span>
-          </div>
-          <div class="body">
-            <div class="line1">
-              <span class="num" x-text="it.display_id || (it.input_type === 'barcode' || it.status !== 'found' ? it.raw_value : '')"></span>
-              <span class="status" x-text="statusLabel(it)"></span>
-              <button class="x" title="Remove from batch" @click="removeItem(it)">×</button>
-            </div>
-            <div class="name" x-text="it.title || (it.status==='pending' ? 'Looking up…' : '')"></div>
-            <div class="meta" x-show="it.status==='found'">
-              <span x-show="kd.words.creator && it.creator" x-text="it.creator"></span>
-              <span x-text="pathText(it)"></span>
-              <span x-show="it.year" x-text="it.year"></span>
-              <template x-for="u in unitTexts(it, true)"><span x-text="u"></span></template>
-            </div>
-            <div class="via" x-show="it.match_source==='upcitemdb' && it.upc_title">
-              Matched from listing “<span x-text="it.upc_title"></span>”.
-              <button class="link" @click="it.fixing = !it.fixing" x-text="kd.words.wrong_match"></button>
-            </div>
-            <div class="via" x-show="it.status==='found' && it.match_source==='musicbrainz_several'">
-              <span x-text="it.upc_title + '. This looks like the ' + [it.details.country, it.year, it.details.label, it.details.catalog_no].filter(Boolean).join(' · ') + ' one.'"></span>
-              <button class="link" @click="showReleases(it)" x-text="it.choosing ? 'Hide' : 'Change'"></button>
-            </div>
-            <div class="via" x-show="it.status==='not_found' && it.match_source==='musicbrainz_several'">
-              <span x-text="it.upc_title + '.'"></span>
-              <button class="link" @click="showReleases(it)" x-text="it.choosing ? 'Hide the list' : 'Show them'"></button>
-            </div>
-            <ul class="releases" x-show="it.choosing">
-              <template x-for="r in it.releases" :key="r.identifier">
-                <li><button class="link" @click="pickRelease(it, r)" :disabled="r.identifier === it.identifier"
-                  x-text="(it.status === 'found' ? '' : [r.creator, r.title].filter(Boolean).join(' – ') + ': ') + [r.country || '?', r.date || 'no date', r.label, r.catalog_no, r.format, r.tracks ? r.tracks + ' tracks' : ''].filter(Boolean).join(' · ') + (r.identifier === it.identifier ? '  (chosen)' : '')"></button></li>
-              </template>
-            </ul>
-            <div class="msg" x-show="it.message && it.status!=='found'" x-text="it.message"></div>
-            <div class="actions" x-show="it.match_source==='bookland'">
-              <button class="btn small primary" @click="goToBooks()" x-text="booksCollection() ? 'Open ' + booksCollection().name : 'Start a books collection'"></button>
-            </div>
-
-            <div class="owned" x-show="it.status==='found' && it.in_inventory">
-              Already in inventory<span x-show="it.owned_qty > 1" x-text="' ×' + it.owned_qty"></span><span x-show="it.owned_location" x-text="' · ' + it.owned_location"></span>.
-              <span x-show="it.qty === 0">Add another copy?</span>
-            </div>
-
-            <div class="qty" x-show="it.status==='found'">
-              <span x-text="it.in_inventory ? 'Extra copies' : 'Copies'"></span>
-              <button class="step" @click="setQty(it, it.qty - 1)" :disabled="it.qty <= 0" aria-label="Fewer">−</button>
-              <b x-text="it.qty"></b>
-              <button class="step" @click="setQty(it, it.qty + 1)" :disabled="it.qty >= 99" aria-label="More">+</button>
-            </div>
-
-            <div class="actions" x-show="it.status==='error'">
-              <button class="btn small" @click="retry(it)">Retry</button>
-            </div>
-
-            <form class="fix" x-show="(it.status==='not_found' && it.match_source!=='bookland') || it.fixing" @submit.prevent="kd.has_source ? assign(it) : assign(it, true)">
-              <template x-if="kd.has_source">
-                <span class="row">
-                  <input type="text" inputmode="numeric" x-model="it.fixNum" :placeholder="kd.words.fix_placeholder" :aria-label="kd.words.fix_placeholder">
-                  <button class="btn small primary" :disabled="!it.fixNum">Look up</button>
-                </span>
-              </template>
-              <template x-if="it.needsName || !kd.has_source">
-                <div class="manual-entry">
-                  <input type="text" x-model="it.fixName" :placeholder="kd.words.name_placeholder" :aria-label="kd.words.name_placeholder">
-                  <input type="text" x-show="kd.words.creator" x-model="it.fixCreator" :placeholder="kd.words.creator" :aria-label="kd.words.creator">
-                  <input type="number" x-model="it.fixYear" placeholder="Year" :min="kd.year_min" max="2100" aria-label="Year">
-                  <button type="button" class="btn small" :disabled="!it.fixName" @click="assign(it, true)" x-text="kd.has_source ? 'Add anyway' : 'Add'"></button>
-                </div>
-              </template>
-            </form>
-          </div>
-        </article>
-      </template>
-    </section>
-
-    <div class="commit-bar" x-show="queue.length > 0">
-      <label>Put in
-        <select x-model="commitLocation">
-          <option value="">(no location, or leave as is)</option>
-          <template x-for="l in locations" :key="l.id"><option :value="String(l.id)" x-text="l.name"></option></template>
-        </select>
-      </label>
-      <button class="btn" @click="discardBatch()">Discard</button>
-      <button class="btn primary" @click="commit()" :disabled="committing || commitCount() === 0 || pendingCount() > 0"
-              x-text="pendingCount() > 0 ? 'Waiting for lookups…' : ('Add ' + commitCount() + ' to inventory')"></button>
-    </div>
-  </main>
-
-  <!-- ============================== INVENTORY ============================== -->
-  <main x-show="tab==='inventory'" class="panel inventory">
-    <div class="filters">
-      <input type="search" :placeholder="kd.words.search" x-model="inv.q" @input="searchSoon()">
-      <select x-model="inv.location" @change="loadItems()" aria-label="Location">
-        <option value="all">All locations</option>
-        <option value="none">No location</option>
-        <template x-for="l in locations" :key="l.id"><option :value="String(l.id)" x-text="l.name + ' (' + l.item_count + ')'"></option></template>
-      </select>
-      <template x-for="f in kindFields('filter')" :key="f.key">
-        <select x-model="inv.f[f.key]" @change="loadItems()" :aria-label="f.label">
-          <option value="" x-text="f.filter_all"></option>
-          <template x-for="v in (filters[f.key] || [])" :key="v.value"><option :value="v.value" x-text="v.value + ' (' + v.item_count + ')'"></option></template>
-        </select>
-      </template>
-      <select x-model="inv.sort" @change="loadItems()" aria-label="Sort">
-        <template x-for="s in kd.sorts" :key="s.value"><option :value="s.value" x-text="s.label"></option></template>
-      </select>
-      <a class="btn" href="api/library.php?action=export">Export as CSV</a>
-    </div>
-    <p class="hint" x-text="countText(inv.total)"></p>
-    <div class="empty" x-show="!inv.loading && inv.items.length === 0">
-      <template x-if="totals.items === 0">
-        <p>This collection is empty. Scan something to add it to your inventory. <button class="btn small primary" @click="setTab('scan')">Scan</button></p>
-      </template>
-      <template x-if="totals.items > 0"><p x-text="'No ' + kd.words.many + ' match. Try another search or filter.'"></p></template>
-    </div>
-
-    <div class="grid">
-      <template x-for="s in inv.items" :key="s.id">
-        <button class="card" @click="openItem(s)">
-          <div class="img"><img x-show="s.image_url" :src="s.image_url" alt="" loading="lazy" @error="$el.style.visibility='hidden'"></div>
-          <div class="num"><span x-text="s.display_id"></span><span class="q" x-show="s.quantity != 1" x-text="'×' + s.quantity"></span></div>
-          <div class="name" x-text="s.title"></div>
-          <div class="meta"><span x-text="cardText(s)"></span><span x-show="s.year" x-text="s.year"></span></div>
-          <div class="loc" x-show="s.location" x-text="s.location"></div>
-        </button>
       </template>
     </div>
-    <div class="more" x-show="inv.hasMore"><button class="btn" @click="loadItems(true)" :disabled="inv.loading">Show more</button></div>
+    <div class="hometext">
+      <h1 class="page-title" x-text="view ? 'Your ' + view.name : 'Your collections'"></h1>
+      <p class="hint" x-show="!view" x-text="me.collections.length ? 'Each collection holds one kind of thing. Open one to see its inventory.' : 'Each collection holds one kind of thing. Start your first one.'"></p>
+      <p class="hint" x-show="view">Only your <span x-text="view && view.name"></span> collections are shown here. <a href="./">All collections</a></p>
+    </div>
+    <div class="center-row" x-show="availableKinds().length"><button class="btn" @click="openNewCollection()">New collection</button></div>
   </main>
 
   <!-- ============================== LOCATIONS ============================== -->
-  <main x-show="tab==='locations'" class="panel locations">
-    <p class="hint" x-text="kd.words.location_hint"></p>
-    <p class="hint" x-show="me.role==='owner'">Locations are shared by all your collections, so a shelf you add here can hold books and sets alike.</p>
-    <p class="hint" x-show="me.role!=='owner'">These are the owner’s locations, shared by their collections. You can add new ones; only the owner can rename or delete them.</p>
-    <form class="row panel-white new-loc" @submit.prevent="createLocation()">
-      <input type="text" x-model="newLoc.name" maxlength="60" placeholder="New location name">
-      <input type="text" x-model="newLoc.note" maxlength="120" placeholder="Note (optional)">
-      <button class="btn primary" :disabled="!newLoc.name.trim()">Add location</button>
-    </form>
-    <ul class="loclist">
-      <template x-for="l in locations" :key="l.id">
-        <li>
-          <template x-if="editLoc.id !== l.id">
-            <div class="row">
-              <div class="grow"><b x-text="l.name"></b> <span class="hint" x-text="l.note || ''"></span></div>
-              <span class="hint" x-text="countText(l.item_count) + (l.total_count !== l.item_count ? ' · ' + l.total_count.toLocaleString() + ' in all collections' : '')"></span>
-              <button class="btn small" @click="viewLocation(l)">View</button>
-              <button class="btn small" x-show="me.role==='owner'" @click="editLoc = { id: l.id, name: l.name, note: l.note || '' }">Rename</button>
-              <button class="btn small danger" x-show="me.role==='owner'" @click="deleteLocation(l)">Delete</button>
-            </div>
-          </template>
-          <template x-if="editLoc.id === l.id">
-            <form class="row" @submit.prevent="saveLocation()">
-              <input type="text" x-model="editLoc.name" maxlength="60">
-              <input type="text" x-model="editLoc.note" maxlength="120" placeholder="Note">
-              <button class="btn small primary">Save</button>
-              <button type="button" class="btn small" @click="editLoc = { id: 0 }">Cancel</button>
-            </form>
-          </template>
+  <main x-show="page==='locations'" class="home">
+    <ul class="ltree" x-show="tree.length">
+      <template x-for="r in treeRows()" :key="r.l.id">
+        <li class="lrow" :class="{ root: r.root, first: r.first }" :style="'--d:' + r.d + ';' + rules(r.d)">
+          <button type="button" class="caret" :class="{ none: !kids(r.l.id).length }" @click="toggle(r.l.id)"
+                  :aria-label="(open[r.l.id] ? 'Collapse ' : 'Expand ') + r.l.name" :aria-expanded="open[r.l.id] ? 'true' : 'false'"
+                  x-text="open[r.l.id] ? '▼' : '▶'"></button>
+          <div class="lmain">
+            <span class="lline">
+              <a class="lname" :href="'#l/' + r.l.id" x-text="r.l.name"></a>
+              <button type="button" class="ic shared" x-show="r.l.shared" :class="{ on: pop && pop.key === 'loc:' + r.l.id }"
+                      @click="openPop($event, 'loc', r.l.id)" :aria-label="'Shared: who has access to ' + r.l.name" title="Shared"><?php include __DIR__ . '/assets/icons/people.svg'; ?></button>
+            </span>
+            <a class="lsub" :href="'#l/' + r.l.id" tabindex="-1" x-text="(r.l.note ? r.l.note + ' · ' : '') + plural(total(r.l.id), 'thing', 'things')"></a>
+          </div>
+          <button type="button" class="ic gear" @click="openLocSettings(r.l.id)" :aria-label="r.l.name + ' settings' + (r.l.suggestions ? ', suggestions waiting' : '')">
+            <?php include __DIR__ . '/assets/icons/gear.svg'; ?><span class="pill" x-show="r.l.suggestions" x-text="r.l.suggestions"></span></button>
         </li>
       </template>
     </ul>
-    <p class="hint" x-show="totals.unassigned > 0" x-text="countText(totals.unassigned) + (totals.unassigned === 1 ? ' has' : ' have') + ' no location.'"></p>
+    <p class="empty" x-show="treeLoaded && !tree.length">No locations yet. Add rooms, shelves or boxes, then put things in them as you scan.</p>
+    <div class="hometext">
+      <h1 class="page-title">Your locations</h1>
+      <p class="hint">Rooms, shelves and boxes, inside one another. Sharing a location shares everything in it and everything inside it. Counts include the places inside.</p>
+    </div>
+    <div class="center-row"><button class="btn" @click="openNewLoc()">New location</button></div>
   </main>
 
-  <!-- ============================== SHARING ============================== -->
-  <main x-show="tab==='sharing'" class="panel sharing">
-    <!-- Only "Anything else" collections have a name of their own; the rest are called after their kind. -->
-    <section class="share-card" x-show="me.role!=='owner' || collectionNamed()">
-      <h2>Collection name</h2>
-      <form class="row" x-show="me.role==='owner'" @submit.prevent="renameCollection()">
-        <input type="text" x-model="share.name" maxlength="60" aria-label="Collection name">
-        <button class="btn primary" :disabled="!share.name.trim() || share.name.trim() === collectionName()">Rename collection</button>
-      </form>
-      <p x-show="me.role!=='owner'"><b x-text="collectionName()"></b> <span class="hint" x-text="'(shared with you by ' + ((currentCollection() || {}).owner || 'its owner') + ')'"></span></p>
-    </section>
-
-    <section class="share-card">
-      <h2>Who can use this collection</h2>
-      <p class="hint" x-text="kd.words.share_hint"></p>
-      <ul class="members">
-        <template x-for="m in share.members" :key="m.id">
-          <li class="row">
-            <img class="avatar" x-show="m.picture" :src="m.picture" alt="" referrerpolicy="no-referrer" @error="$el.style.display='none'">
-            <span class="avatar blank" x-show="!m.picture"></span>
-            <div class="grow">
-              <b x-text="m.name || m.email"></b>
-              <div class="hint" x-text="m.name ? m.email : ''"></div>
-            </div>
-            <span class="tag" x-text="m.role === 'owner' ? 'Owner' : (m.pending ? 'Invited' : 'Member')"></span>
-            <button class="btn small danger" x-show="m.role !== 'owner' && (me.role === 'owner' || m.email.toLowerCase() === me.user.email.toLowerCase())"
-                    @click="removeMember(m)" x-text="m.email.toLowerCase() === me.user.email.toLowerCase() ? 'Leave' : 'Remove'"></button>
-          </li>
-        </template>
-      </ul>
-      <form class="row" x-show="me.role==='owner'" @submit.prevent="addMember()">
-        <input type="email" x-model="share.email" placeholder="name@gmail.com" autocomplete="off" aria-label="Email to share with">
-        <button class="btn primary" :disabled="!share.email.trim()">Share collection</button>
-      </form>
-      <p class="hint" x-show="me.role==='owner'">Sharing doesn’t send an email. Tell them the address of this page and to sign in with that account.</p>
-    </section>
-
-    <section class="share-card danger-zone" x-show="me.role==='owner'">
-      <h2>Delete this collection</h2>
-      <p class="hint">Removes <b x-text="collectionName()"></b> for good: its whole inventory and any batch in progress, and everyone it’s shared with. Your locations stay. It can’t be undone. <a href="api/library.php?action=export">Export a CSV</a> first if you might want the list.</p>
-      <button class="btn danger" @click="deleteCollection()">Delete collection…</button>
-    </section>
-
-  </main>
-
-
-  <!-- ============================== CATALOG CARD (item detail) ============================== -->
-  <div class="sheet-backdrop" x-show="detailOpen" x-transition:enter.opacity.duration.300ms x-transition:leave.opacity.duration.300ms
-       @click.self="closeDetail()" @keydown.escape.window="closeDetail()">
-    <article class="catalog-card" x-show="detailOpen" role="dialog" aria-modal="true" aria-labelledby="card-title"
-             x-transition:enter="card-in" x-transition:enter-start="card-out" x-transition:enter-end="card-rest"
-             x-transition:leave="card-away" x-transition:leave-start="card-rest" x-transition:leave-end="card-out">
-      <template x-if="detail">
-        <div>
-          <button class="x close" @click="closeDetail()" aria-label="Close">×</button>
-          <div class="cc-top" :class="{ 'has-cover': detail.image_url }">
-            <div class="cc-cover" x-show="detail.image_url"><img :src="detail.image_url" alt="" @error="$el.parentNode.style.display='none'"></div>
-            <div class="cc-facts">
-              <h2 id="card-title" x-text="detail.title"></h2>
-              <dl class="cc-fields">
-                <template x-for="r in detailRows(detail)" :key="r.label"><div><dt x-text="r.label"></dt><dd x-text="r.value"></dd></div></template>
-              </dl>
-              <p class="links" x-show="detail.identifier && kd.links.length">
-                <template x-for="l in kd.links" :key="l.label"><a :href="linkUrl(l, detail)" target="_blank" rel="noopener" x-text="l.label"></a></template>
-              </p>
-            </div>
-          </div>
-          <form class="cc-edit" @submit.prevent="saveItem()">
-            <template x-if="kd.manual && !detail.identifier">
-              <div class="form-wide">
-                <label class="wide"><span x-text="kd.words.title"></span> <input type="text" maxlength="200" x-model="detail.edit.title"></label>
-                <label x-show="kd.words.creator"><span x-text="kd.words.creator"></span> <input type="text" maxlength="200" x-model="detail.edit.creator"></label>
-                <label>Year <input type="number" :min="kd.year_min" max="2100" x-model="detail.edit.year"></label>
-              </div>
-            </template>
-            <label>Quantity <input type="number" min="0" max="999" x-model.number="detail.edit.quantity"></label>
-            <label>Location
-              <select x-model="detail.edit.location_id">
-                <option value="">(none)</option>
-                <template x-for="l in locations" :key="l.id"><option :value="String(l.id)" x-text="l.name" :selected="String(l.id) === detail.edit.location_id"></option></template>
-              </select>
-            </label>
-            <label>Condition
-              <select x-model="detail.edit.condition">
-                <option value="" x-text="(kd.conditions[0] || {}).label || '—'"></option>
-                <template x-for="c in kd.conditions.filter(function (c) { return c.value !== ''; })" :key="c.value"><option :value="c.value" x-text="c.label" :selected="c.value === detail.edit.condition"></option></template>
-              </select>
-            </label>
-            <label class="wide">Notes <textarea rows="3" maxlength="1000" x-model="detail.edit.notes"></textarea></label>
-            <div class="row cc-actions wide">
-              <button type="button" class="btn danger" @click="deleteCatalogItem(detail)">Remove from inventory</button>
-              <button class="btn primary">Save changes</button>
-            </div>
-          </form>
+  <!-- ============================== ACCOUNT ============================== -->
+  <main x-show="page==='account'" class="home">
+    <div class="acctgrid">
+      <section class="panel-white profile">
+        <div class="row">
+          <img class="avatar big" x-show="me.user.picture" :src="me.user.picture" alt="" referrerpolicy="no-referrer">
+          <span class="badge big" x-show="!me.user.picture" x-text="initial(me.user)"></span>
+          <div><h2 x-text="me.user.name || me.user.email"></h2><p class="hint" x-text="me.user.email + ' · signed in with Google'"></p></div>
         </div>
-      </template>
-    </article>
-  </div>
+        <button class="btn" @click="signOut()">Sign out</button>
+      </section>
+      <section class="panel-white">
+        <h2>Your data</h2>
+        <p class="hint">A ZIP with a spreadsheet for every collection you can open, your locations, and who your collections are shared with.</p>
+        <a class="btn" href="api/account.php?action=export">Download all my data</a>
+      </section>
+      <section class="panel-white wide">
+        <h2>Sharing</h2>
+        <div class="sharecols">
+          <div>
+            <h3>You share</h3>
+            <ul class="plist">
+              <template x-for="x in sharedByYou()" :key="x.type + x.id">
+                <li><div class="grow"><b x-text="x.name"></b><small x-text="x.kind + ' · ' + x.sub"></small></div>
+                  <button class="btn small" @click="x.type === 'col' ? openColSettings(x.id) : openLocSettings(x.id)">Manage</button></li>
+              </template>
+            </ul>
+            <p class="hint" x-show="!sharedByYou().length">Nothing yet. Share a collection or a location from its settings.</p>
+          </div>
+          <div>
+            <h3>Shared with you</h3>
+            <ul class="plist">
+              <template x-for="x in sharedWithYou()" :key="x.type + x.id">
+                <li><div class="grow"><b x-text="x.name"></b><small x-text="x.kind + ' · ' + x.sub"></small></div>
+                  <button class="btn small" @click="leaveShared(x)">Leave</button></li>
+              </template>
+            </ul>
+            <p class="hint" x-show="!sharedWithYou().length">Nothing is shared with you.</p>
+          </div>
+        </div>
+      </section>
+      <section class="panel-white wide danger-zone">
+        <h2>Delete my account</h2>
+        <p class="hint">Removes every collection and location you own, even ones shared with other people. Things others share with you stay theirs. It can’t be undone.</p>
+        <button class="btn danger" @click="deleteAccount()">Delete my account…</button>
+      </section>
+    </div>
+    <div class="hometext">
+      <h1 class="page-title">Your account</h1>
+      <p class="hint">Settings for everything you collect. Each collection and location has its own settings too: use the gear beside it.
+        <a href="privacy.php">Privacy</a> · <a href="https://github.com/redlentil-productions/thingcollector" rel="noopener">Source code</a></p>
+    </div>
+  </main>
+
+  <!-- ============================== A COLLECTION ============================== -->
+  <main x-show="page==='collection'" class="inventory">
+    <template x-if="currentCol()">
+      <div>
+        <div class="backrow">
+          <a class="back" href="#collections">All collections</a>
+          <div class="acts-top">
+            <span class="hint" x-text="drawerCount(currentCol()) + ' · ' + ownerName(currentCol())"></span>
+            <button type="button" class="stack" x-show="colOthers(currentCol()).length" @click="openPop($event, 'col', colId)" aria-label="Who has access">
+              <template x-for="m in colOthers(currentCol()).slice(0, 4)" :key="m.id"><span class="face" :class="{ pend: m.pending }" x-text="(m.name || m.email).charAt(0).toUpperCase()"></span></template>
+            </button>
+            <button type="button" class="ic gear hdgear" @click="openColSettings(colId)" :aria-label="currentCol().name + ' settings'" title="Settings"><?php include __DIR__ . '/assets/icons/gear.svg'; ?></button>
+          </div>
+        </div>
+        <h1 class="page-title" x-text="currentCol().name"></h1>
+        <div class="band"></div>
+        <div class="filters">
+          <input type="search" :placeholder="kd.words.search || 'Search'" aria-label="Search" x-model="inv.q" @input="searchSoon('loadItems')">
+          <select x-model="inv.location" @change="loadItems()" aria-label="Location" class="wide-sel">
+            <option value="all">All locations</option>
+            <option value="none">No location</option>
+            <template x-for="o in placeOptions()" :key="o.id"><option :value="String(o.id)" x-text="o.label"></option></template>
+          </select>
+          <template x-for="f in kindFields(kd, 'filter')" :key="f.key">
+            <select x-model="inv.f[f.key]" @change="loadItems()" :aria-label="f.label">
+              <option value="" x-text="f.filter_all"></option>
+              <template x-for="v in (colMeta.filters[f.key] || [])" :key="v.value"><option :value="v.value" x-text="v.value + ' (' + v.item_count + ')'"></option></template>
+            </select>
+          </template>
+          <select x-model="inv.sort" @change="loadItems()" aria-label="Sort">
+            <template x-for="s in kd.sorts" :key="s.value"><option :value="s.value" x-text="s.label"></option></template>
+          </select>
+        </div>
+        <div class="totals" x-show="colMeta.totals.items > 0">
+          <span><b x-text="inv.total.toLocaleString()"></b> shown</span>
+          <span x-show="colMeta.totals.copies !== colMeta.totals.items"><b x-text="colMeta.totals.copies.toLocaleString()"></b> <span x-text="kd.words.copies"></span> in all</span>
+          <template x-for="f in kindFields(kd, 'total')" :key="f.key">
+            <span><b x-text="(colMeta.totals[f.key] || 0).toLocaleString()"></b> <span x-text="f.total"></span></span>
+          </template>
+          <span x-show="colMeta.totals.unassigned > 0" x-text="colMeta.totals.unassigned.toLocaleString() + ' with no location'"></span>
+        </div>
+        <div class="empty" x-show="!inv.loading && inv.items.length === 0">
+          <p x-show="colMeta.totals.items === 0">This collection is empty. Scan something to add it to your inventory. <button class="btn small primary" @click="toggleScan()">Scan</button></p>
+          <p x-show="colMeta.totals.items > 0" x-text="'No ' + kd.words.many + ' match. Try another search or filter.'"></p>
+        </div>
+        <div class="grid">
+          <template x-for="s in inv.items" :key="s.id">
+            <button class="card" @click="openItem(s)">
+              <div class="img"><img x-show="s.image_url" :src="s.image_url" alt="" loading="lazy" @error="$el.style.visibility='hidden'"></div>
+              <div class="num"><span x-text="s.display_id"></span><span class="q" x-show="s.quantity != 1" x-text="'×' + s.quantity"></span></div>
+              <div class="name" x-text="s.title"></div>
+              <div class="meta"><span x-text="cardText(s, kd)"></span><span x-show="s.year" x-text="s.year"></span></div>
+              <div class="loc" x-show="s.location" x-text="s.location"></div>
+              <div class="loc none" x-show="!s.location">No location</div>
+            </button>
+          </template>
+        </div>
+        <div class="more" x-show="inv.hasMore"><button class="btn" @click="loadItems(true)" :disabled="inv.loading">Show more</button></div>
+      </div>
+    </template>
+  </main>
+
+  <!-- ============================== A LOCATION ============================== -->
+  <main x-show="page==='location'" class="inventory">
+    <template x-if="currentLoc()">
+      <div>
+        <div class="backrow">
+          <a class="back" href="#locations">All locations</a>
+          <span class="crumbs" x-show="ldet && ldet.path.length > 1">
+            <template x-for="(p, i) in (ldet ? ldet.path : [])" :key="p.id">
+              <span><a x-show="i < ldet.path.length - 1" :href="'#l/' + p.id" x-text="p.name"></a><span x-show="i === ldet.path.length - 1" x-text="p.name"></span><span x-show="i < ldet.path.length - 1"> › </span></span>
+            </template>
+          </span>
+          <div class="acts-top">
+            <span class="hint" x-text="plural(total(locId), 'thing', 'things') + ' · ' + (currentLoc().role === 'owner' ? 'yours' : firstName(currentLoc().owner) + '’s')"></span>
+            <button type="button" class="stack" x-show="locOthers().length" @click="openPop($event, 'loc', locId)" aria-label="Who has access">
+              <template x-for="p in locOthers().slice(0, 4)" :key="p.email"><span class="face" :class="{ pend: p.pending }" x-text="(p.name || p.email).charAt(0).toUpperCase()"></span></template>
+            </button>
+            <button type="button" class="ic gear hdgear" @click="openLocSettings(locId)" :aria-label="currentLoc().name + ' settings'" title="Settings">
+              <?php include __DIR__ . '/assets/icons/gear.svg'; ?><span class="pill" x-show="currentLoc().suggestions" x-text="currentLoc().suggestions"></span></button>
+          </div>
+        </div>
+        <h1 class="page-title" x-text="currentLoc().name"></h1>
+        <div class="band"></div>
+        <div class="filters">
+          <input type="search" placeholder="Search everything here" aria-label="Search" x-model="linv.q" @input="searchSoon('loadLocItems')">
+          <select x-model="linv.scope" @change="loadLocItems()" aria-label="Where" class="wide-sel">
+            <option value="all" x-text="currentLoc().name + (kids(locId).length ? ' and places inside' : '')"></option>
+            <option value="here" x-show="kids(locId).length" x-text="currentLoc().name + ' only'"></option>
+            <template x-for="o in placeOptions(function (p) { return p.id !== locId && subtreeIds(locId).indexOf(p.id) >= 0; })" :key="o.id">
+              <option :value="String(o.id)" x-text="' '.repeat(o.depth - depthOf(locId)) + o.l.name"></option>
+            </template>
+          </select>
+          <select :value="linv.kind" @change="setLocKind($event.target.value)" aria-label="Kind">
+            <option value="">All kinds</option>
+            <template x-for="k in linv.kinds" :key="k.kind"><option :value="k.kind" x-text="k.name + ' (' + k.item_count + ')'" :selected="k.kind === linv.kind"></option></template>
+          </select>
+          <template x-for="f in (linv.kind ? kindFields(defOf_(linv.kind), 'filter') : [])" :key="f.key">
+            <select x-model="linv.f[f.key]" @change="loadLocItems()" :aria-label="f.label">
+              <option value="" x-text="f.filter_all"></option>
+              <template x-for="v in (linv.filters[f.key] || [])" :key="v.value"><option :value="v.value" x-text="v.value + ' (' + v.item_count + ')'"></option></template>
+            </select>
+          </template>
+          <select x-model="linv.owner" @change="loadLocItems()" aria-label="Owner" x-show="linv.owners.length > 1 || linv.owner">
+            <option value="">Everyone’s</option>
+            <template x-for="o in linv.owners" :key="o.id"><option :value="String(o.id)" x-text="(o.id === me.user.id ? 'Yours' : (o.name || '').split(' ')[0] + '’s') + ' (' + o.item_count + ')'"></option></template>
+          </select>
+          <select x-model="linv.sort" @change="loadLocItems()" aria-label="Sort">
+            <template x-for="s in locSorts()" :key="s.value"><option :value="s.value" x-text="s.label"></option></template>
+          </select>
+        </div>
+        <div class="totals"><span><b x-text="linv.total.toLocaleString()"></b> shown</span>
+          <span x-show="linv.kinds.length > 1"><b x-text="linv.kinds.length"></b> kinds</span>
+          <span x-show="linv.owners.length > 1"><b x-text="linv.owners.length"></b> owners</span></div>
+        <div class="empty" x-show="!linv.loading && linv.items.length === 0">
+          <p x-show="!linv.q && !linv.kind && !linv.owner && linv.scope === 'all'">Nothing here yet. <button class="btn small primary" @click="toggleScan()">Scan</button> things in, or move them here from their card.</p>
+          <p x-show="linv.q || linv.kind || linv.owner || linv.scope !== 'all'">Nothing here matches. Try another search or filter.</p>
+        </div>
+        <template x-for="g in locGroups()" :key="g.kind">
+          <section>
+            <div class="group"><h2 x-text="g.name"></h2><span class="hint" x-text="g.items.length"></span></div>
+            <div class="grid">
+              <template x-for="s in g.items" :key="s.id">
+                <button class="card" :class="{ ro: !s.can_edit }" @click="openItem(s)">
+                  <div class="img"><img x-show="s.image_url" :src="s.image_url" alt="" loading="lazy" @error="$el.style.visibility='hidden'"></div>
+                  <div class="num"><span x-text="s.display_id"></span><span class="q" x-show="s.quantity != 1" x-text="'×' + s.quantity"></span></div>
+                  <div class="name" x-text="s.title"></div>
+                  <div class="meta"><span x-text="cardText(s)"></span><span x-show="s.year" x-text="s.year"></span></div>
+                  <div class="tags">
+                    <span class="tag owner" x-text="itemOwner(s)"></span>
+                    <span class="tag" x-show="s.location_id !== locId" x-text="s.location"></span>
+                    <span class="tag ro" x-show="!s.can_edit">View only</span>
+                  </div>
+                </button>
+              </template>
+            </div>
+          </section>
+        </template>
+        <div class="more" x-show="linv.hasMore"><button class="btn" @click="loadLocItems(true)" :disabled="linv.loading">Show more</button></div>
+        <p class="hint" x-show="linv.items.some(function (i) { return !i.can_edit; })">A card with a grey edge is in a collection you’re not part of: you see it because it’s in a shared location, but only its collection’s people can change it.</p>
+      </div>
+    </template>
+  </main>
+
+  <?php include __DIR__ . '/src/views/overlays.php'; ?>
+  <?php include __DIR__ . '/src/views/scan.php'; ?>
+
   <div class="toasts">
     <template x-for="t in toasts" :key="t.id">
       <div class="toast" :class="t.kind" x-text="t.text" @click="dismissToast(t.id)"></div>

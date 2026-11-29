@@ -218,8 +218,8 @@ try {
             $loc = null;
             if (isset($in['location_id']) && $in['location_id'] !== null && $in['location_id'] !== '') {
                 $loc = tc_id($in['location_id']);
-                if ($loc === null || !$repo->locationExists($loc)) {
-                    tc_fail('That location doesn\'t exist.', 400);
+                if ($loc === null || !tc_can_use_location($ctx, $loc)) {
+                    tc_fail('That location doesn\'t exist, or isn\'t shared with you.', 400);
                 }
             }
             try {

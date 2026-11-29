@@ -32,7 +32,7 @@ $host = htmlspecialchars((string)($_SERVER['HTTP_HOST'] ?? 'this site'), ENT_QUO
     <h2>What’s kept</h2>
     <ul>
       <li><b>Your Google account basics</b>: your email address, name, profile picture link and Google’s account number for you. Nothing else is asked of Google, and the app never sees your Google password.</li>
-      <li><b>What you put in</b>: your collections, everything in their inventories (including notes, condition and quantity), your locations, and who you share each collection with.</li>
+      <li><b>What you put in</b>: your collections, everything in their inventories (including notes, condition and quantity), your locations, and who you share each collection and location with.</li>
       <li><b>Sign-ins</b>: one cookie keeps you signed in. The server stores only a scrambled (hashed) copy of it, with your browser’s name and when it was last used. Signing out deletes it.</li>
       <li><b>Lookup counts</b>: how many outside lookups you made today, so one person can’t use up the free services everyone shares. These counts are thrown away after two days.</li>
     </ul>

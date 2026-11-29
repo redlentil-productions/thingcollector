@@ -43,10 +43,19 @@ final class Accounts
         return $first !== '' && strcasecmp(trim($first), $email) === 0;
     }
 
+    /** Whether a collection or a location has been shared with this address. */
     public function hasInvite(string $email): bool
     {
-        $st = $this->db->prepare('SELECT 1 FROM collection_members WHERE email = :e LIMIT 1');
-        $st->execute([':e' => $email]);
+        $st = $this->db->prepare('SELECT 1 FROM collection_members WHERE email = :e1 UNION SELECT 1 FROM location_members WHERE email = :e2 LIMIT 1');
+        $st->execute([':e1' => $email, ':e2' => $email]);
+        return (bool)$st->fetchColumn();
+    }
+
+    /** Whether any location is shared with this person (they may have no collection at all). */
+    public function hasSharedLocation(int $userId): bool
+    {
+        $st = $this->db->prepare('SELECT 1 FROM location_members WHERE user_id = :u LIMIT 1');
+        $st->execute([':u' => $userId]);
         return (bool)$st->fetchColumn();
     }
 
@@ -76,8 +85,10 @@ final class Accounts
     /** Invitations are by email; attach them to the account the first time it signs in. */
     public function claimInvites(int $userId, string $email): void
     {
-        $st = $this->db->prepare('UPDATE collection_members SET user_id = :u WHERE email = :e AND user_id IS NULL');
-        $st->execute([':u' => $userId, ':e' => $email]);
+        foreach (['collection_members', 'location_members'] as $t) {
+            $st = $this->db->prepare("UPDATE $t SET user_id = :u WHERE email = :e AND user_id IS NULL");
+            $st->execute([':u' => $userId, ':e' => $email]);
+        }
     }
 
     /**
@@ -213,6 +224,7 @@ final class Accounts
             $this->db->prepare("DELETE FROM collections WHERE id IN
                 (SELECT collection_id FROM collection_members WHERE user_id = :u AND role = 'owner')")->execute([':u' => $userId]);
             $this->db->prepare('DELETE FROM collection_members WHERE user_id = :u OR email = :e')->execute([':u' => $userId, ':e' => $email]);
+            $this->db->prepare('DELETE FROM location_members WHERE user_id = :u OR email = :e')->execute([':u' => $userId, ':e' => $email]);
             $this->db->prepare('DELETE FROM users WHERE id = :u')->execute([':u' => $userId]); // sessions and locations cascade
             LookupLimits::forget($this->db, $userId);
             $this->db->commit();

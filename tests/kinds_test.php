@@ -56,7 +56,7 @@ check(Kinds::displayId('lego', '75347-1') === '75347' && Kinds::displayId('lego'
 check(array_keys(Kinds::fields('lego', 'filter')) === ['theme'], 'theme is the filter');
 check(array_keys(Kinds::fields('lego', 'total')) === ['num_parts'], 'pieces are totalled');
 $client = Kinds::client('lego');
-check(array_column($client['sorts'], 'label') === ['Recently added', 'Set number', 'Name', 'Theme', 'Year (newest)', 'Pieces (most)'],
+check(array_column($client['sorts'], 'label') === ['Recently added', 'Set number', 'Name', 'Theme', 'Year (newest)', 'Year (oldest)', 'Pieces (most)'],
     'sort menu in the same order');
 check($client['has_source'] && !$client['manual'], 'looked up, not typed in');
 
@@ -68,7 +68,7 @@ check(array_keys(Kinds::fields('books', 'filter')) === ['publisher'] && Kinds::d
 echo "Generic\n";
 $g = Kinds::client('generic');
 check(!$g['has_source'] && $g['manual'] && $g['words']['identifier'] === null, 'filled in by hand, no identifier');
-check(array_column($g['sorts'], 'value') === ['recent', 'name', 'year'], 'sorts without a number');
+check(array_column($g['sorts'], 'value') === ['recent', 'name', 'year', 'year_old'], 'sorts without a number');
 $src = new NoSource(Kinds::get('generic'));
 check($src->classify('5702017583488') === ['type' => 'barcode', 'key' => '5702017583488'], 'a barcode is recognised');
 check($src->classify('Catan') === null && $src->classify('5702017583487') === null, 'text and bad check digits are not');

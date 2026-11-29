@@ -43,7 +43,8 @@ try {
 // ------------------------------------------------------------------ sign-in page
 // Someone with no collection may still start one, unless they were only ever invited
 // (not on the allowlist) and the sharing has since been taken away.
-if ($auth === null || ($auth['collection_id'] === null && !Accounts::isAllowlisted($auth['email']))) {
+if ($auth === null || ($auth['collection_id'] === null && !Accounts::isAllowlisted($auth['email'])
+        && !(new Accounts(Database::connection()))->hasSharedLocation((int)$auth['user_id']))) {
     if ($auth !== null) {
         $problem = 'You don\'t have access to any collection right now. Ask its owner to share it with ' . $auth['email'] . '.';
     }

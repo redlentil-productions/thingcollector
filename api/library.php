@@ -1,5 +1,5 @@
 <?php
-/** Reading the catalog, plus item and location management. */
+/** Reading a collection's catalog, and changing the things in it. (Locations: api/places.php.) */
 require __DIR__ . '/bootstrap.php';
 
 
@@ -8,27 +8,6 @@ $action = $_GET['action'] ?? '';
 try {
     $ctx = tc_require_auth();
     $repo = tc_repo($ctx);
-
-    $locationInput = function (array $in, int $exceptId = 0) use ($repo) {
-        $name = tc_text($in['name'] ?? '', 200);
-        $len = tc_strlen($name);
-        if ($len < 1 || $len > 60) {
-            tc_fail('Location names must be 1 to 60 characters.', 400);
-        }
-        if ($repo->locationNameTaken($name, $exceptId)) {
-            tc_fail('There is already a location called "' . $name . '".', 409);
-        }
-        $note = tc_text($in['note'] ?? '', 120);
-        return [$name, $note !== '' ? $note : null];
-    };
-
-    // Locations are shared by all of the owner's collections, so people a collection is
-    // shared with can add and use them, but only the owner renames or deletes them.
-    $ownerOnly = function () use ($ctx) {
-        if ($ctx['role'] !== 'owner') {
-            tc_fail('Only the collection\'s owner can rename or delete locations.', 403);
-        }
-    };
 
     switch ($action) {
         case 'items':
@@ -47,9 +26,9 @@ try {
             tc_respond(['ok' => true] + $res);
 
         case 'locations':
+            // The collection's filter values and totals. (The places themselves come from api/places.php.)
             tc_respond([
                 'ok' => true,
-                'locations' => $repo->locationsWithCounts(),
                 'filters' => (object)$repo->filterValues(),
                 'totals' => $repo->totals(),
             ]);
@@ -75,8 +54,9 @@ try {
                     $f['location_id'] = null;
                 } else {
                     $loc = tc_id($in['location_id']);
-                    if ($loc === null || !$repo->locationExists($loc)) {
-                        tc_fail('That location doesn\'t exist.', 400);
+                    // Any place this person can use, or where it already is (a place they can't see).
+                    if ($loc === null || ($loc !== (int)$current['location_id'] && !tc_can_use_location($ctx, $loc))) {
+                        tc_fail('That location doesn\'t exist, or isn\'t shared with you.', 400);
                     }
                     $f['location_id'] = $loc;
                 }
@@ -123,33 +103,6 @@ try {
                 tc_fail('That isn\'t in the inventory.', 404);
             }
             tc_respond(['ok' => true]);
-
-        case 'create_location':
-            tc_require_method('POST');
-            list($name, $note) = $locationInput(tc_body());
-            tc_respond(['ok' => true, 'location_id' => $repo->createLocation($name, $note)]);
-
-        case 'update_location':
-            tc_require_method('POST');
-            $ownerOnly();
-            $in = tc_body();
-            $id = tc_id($in['location_id'] ?? null);
-            if ($id === null || !$repo->locationExists($id)) {
-                tc_fail('That location doesn\'t exist.', 404);
-            }
-            list($name, $note) = $locationInput($in, $id);
-            $repo->updateLocation($id, $name, $note);
-            tc_respond(['ok' => true]);
-
-        case 'delete_location':
-            tc_require_method('POST');
-            $ownerOnly();
-            $in = tc_body();
-            $id = tc_id($in['location_id'] ?? null);
-            if ($id === null || !$repo->locationExists($id)) {
-                tc_fail('That location doesn\'t exist.', 404);
-            }
-            tc_respond(['ok' => true, 'unassigned' => $repo->deleteLocation($id)]);
 
         case 'export':
             // CSV download of the whole inventory. Not JSON, so it doesn't use the helper.

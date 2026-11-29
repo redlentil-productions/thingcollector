@@ -90,6 +90,7 @@ require_once __DIR__ . '/../src/Sources/MusicSource.php';
 require_once __DIR__ . '/../src/InventoryRepository.php';
 require_once __DIR__ . '/../src/GoogleIdToken.php';
 require_once __DIR__ . '/../src/Accounts.php';
+require_once __DIR__ . '/../src/Locations.php';
 
 /** The one exit point for JSON. The content-type header is set here and only here. */
 function tc_respond(array $data, int $status = 200): void
@@ -259,6 +260,18 @@ function tc_require_auth(bool $needCollection = true): array
             tc_fail('This page is out of date. Reload it and try again.', 403);
         }
     }
+    // A call about one collection names it (?collection_id=), so the page can show several
+    // without switching. Without it, the one the session last opened is used.
+    $want = $_GET['collection_id'] ?? null;
+    if (is_string($want) && $want !== '') {
+        $cid = tc_id($want);
+        $role = $cid !== null ? (new Accounts(Database::connection()))->role((int)$ctx['user_id'], $cid) : null;
+        if ($role === null) {
+            tc_fail('You aren\'t a member of that collection.', 403);
+        }
+        $ctx['collection_id'] = $cid;
+        $ctx['role'] = $role;
+    }
     if ($needCollection && $ctx['collection_id'] === null) {
         tc_fail('You don\'t have access to a collection any more.', 403);
     }
@@ -266,11 +279,29 @@ function tc_require_auth(bool $needCollection = true): array
     return $ctx;
 }
 
+/** Whether this person can use a location: theirs, or shared with them. */
+function tc_can_use_location(array $ctx, int $id): bool
+{
+    return (new Locations(Database::connection(), (int)$ctx['user_id']))->canSee($id);
+}
+
 /** What the page needs to know about the signed-in person. */
 function tc_me(array $ctx, Accounts $acc): array
 {
+    // Every kind's words and fields, so any collection (or a location holding several
+    // kinds) can be shown without reloading the page.
+    $defs = [];
+    foreach (array_keys(Kinds::all()) as $k) {
+        $defs[$k] = Kinds::client($k);
+    }
+    foreach ($acc->memberships($ctx['user_id']) as $c) {
+        if (!isset($defs[$c['kind']])) {
+            $defs[$c['kind']] = Kinds::client($c['kind']);
+        }
+    }
     return [
-        'user' => ['email' => $ctx['email'], 'name' => $ctx['name'], 'picture' => $ctx['picture']],
+        'user' => ['id' => (int)$ctx['user_id'], 'email' => $ctx['email'], 'name' => $ctx['name'], 'picture' => $ctx['picture']],
+        'kind_defs' => (object)$defs,
         // Each drawer with its kind's words, so the drawers screen can say "34 sets".
         'collections' => array_map(function ($c) {
             $w = Kinds::get((string)$c['kind'])['words'];

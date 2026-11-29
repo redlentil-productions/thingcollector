@@ -138,6 +138,9 @@ final class Kinds
         $sorts = [];
         foreach ($def['sorts'] as $s) {
             $sorts[] = ['value' => $s, 'label' => self::sortLabel($def, $s)];
+            if ($s === 'year') { // every kind with years sorts both ways
+                $sorts[] = ['value' => 'year_old', 'label' => 'Year (oldest)'];
+            }
         }
         return [
             'kind' => $def['kind'],
@@ -161,6 +164,7 @@ final class Kinds
             case 'number': return (string)$def['words']['identifier'];
             case 'name': return (string)$def['words']['title'];
             case 'year': return 'Year (newest)';
+            case 'year_old': return 'Year (oldest)';
         }
         foreach ($def['fields'] as $f) {
             if ($f['key'] === $s) {

@@ -51,7 +51,7 @@ try {
                 $db->rollBack();
                 throw $e;
             }
-            if (!$m && !$allowlisted) {
+            if (!$m && !$allowlisted && !$acc->hasSharedLocation((int)$user['id'])) {
                 tc_fail('You don\'t have access to a collection yet.', 403);
             }
             // No collection yet: the page opens on Your collections, ready to start one.

@@ -99,7 +99,7 @@ database to also upgrade a copy of that one; the original is only read.
 |---|---|
 | `index.php` | Page shell |
 | `api/` | JSON endpoints, one file per area (`auth`, `library`, `session`, `scan_handler`) |
-| `kinds/` | One definition per kind of thing (LEGO, hand-filled); see `kinds/README.md` |
+| `kinds/` | One definition per kind of thing (LEGO, books, music, paint, hand-filled); see `kinds/README.md` |
 | `src/` | Accounts, Google ID-token check, catalog repository, database; lookup sources in `src/Sources/` |
 | `assets/` | Plain CSS and JS (Alpine.js from a CDN) |
 | `data/` | `schema.sql`; with `config.php` in the app folder, the database is created here too |

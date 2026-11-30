@@ -50,6 +50,16 @@ final class Capture
         return null;
     }
 
+    /**
+     * A store's own label code (Code 128 / Code 39, e.g. the order number on a tinted
+     * paint can), normalised, or null. Letters, digits, '-' and '.', 4 to 40 long.
+     */
+    public static function storeCode(string $raw)
+    {
+        $code = strtoupper(preg_replace('/\s+/', '', trim($raw)));
+        return preg_match('/^[A-Z0-9][A-Z0-9.\-]{3,39}$/', $code) ? $code : null;
+    }
+
     /** Valid GTIN (EAN-8, UPC-A, EAN-13, GTIN-14) to 13 digits, or null. */
     public static function toGtin13(string $digits)
     {

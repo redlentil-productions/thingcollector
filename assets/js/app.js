@@ -1139,7 +1139,7 @@
           cam = cam || new window.BrickCamera(document.getElementById('bs-video'));
           var self = this;
           var saved = null; try { saved = JSON.parse(lsGet(LS.camera) || 'null'); } catch (e) {}
-          var info = await cam.start(saved, function (code) { self.onDetected(code); });
+          var info = await cam.start(saved, function (code) { self.onDetected(code); }, this.kd.scan_codes);
           this.camera.on = true;
           this.camera.label = info.label || '';
           this.camera.count = info.count;

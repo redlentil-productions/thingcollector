@@ -21,8 +21,7 @@
                     <span x-text="photo.busy ? 'Reading the label…' : 'Read label from photo'"></span>
                     <input type="file" accept="image/*" capture="environment" @change="readPhoto($event)" :disabled="photo.busy">
                   </label>
-                  <p>Take or choose a photo of the label.</p>
-                  <button type="button" class="link" @click="startCamera()">Scan a barcode instead</button>
+                  <button type="button" class="link barcode-instead" @click="startCamera()">Scan a barcode instead</button>
                 </div>
               </template>
               <button class="btn primary" x-show="!photoFirst()" @click="startCamera()">Start camera</button>

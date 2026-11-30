@@ -3,6 +3,7 @@
   <section class="scanpanel" :class="{ open: scanOpen }" aria-label="Scan">
     <button type="button" class="scanbar" @click="toggleScan()" :aria-expanded="scanOpen ? 'true' : 'false'" aria-controls="scanbody">
       <?php include __DIR__ . '/../../assets/icons/barcode.svg'; ?><span>Scan</span>
+      <span class="count" x-show="queue.length && !scanOpen" x-text="queue.length"></span>
       <span class="chev"><?php include __DIR__ . '/../../assets/icons/chevron.svg'; ?></span>
     </button>
     <div class="scanbody" id="scanbody"><div class="clip"><div class="scanbody-in">

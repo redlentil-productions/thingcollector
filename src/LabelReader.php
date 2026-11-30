@@ -53,15 +53,47 @@ final class LabelReader
         ];
         $details = [];
         foreach ($def['fields'] as $f) {
+            if ($f['type'] === 'color') {
+                continue; // measured from the photo's pixels, not read (see regions below)
+            }
             $details[$f['key']] = ['type' => 'string', 'description' => $f['label'] . (!empty($f['hint']) ? '. ' . $f['hint'] : '')];
         }
         $props['details'] = [
             'type' => 'object', 'properties' => (object)$details,
             'required' => array_keys($details), 'additionalProperties' => false,
         ];
+        // A color field: the model says where to look; Swatch measures the pixels there.
+        $color = self::colorField($def);
+        if ($color !== null) {
+            $props['swatch'] = self::regionSchema('Where ' . lcfirst(!empty($color['hint']) ? $color['hint'] : 'the color appears')
+                . '. found is false if there is none. Never a printed word, logo, barcode or the rim of the can');
+            $props['paper'] = self::regionSchema('A patch of blank white label paper with no printing on it, as close to the swatch as possible, '
+                . 'used to correct the photo\'s lighting. found is false if there is none');
+        }
         return [
             'type' => 'object', 'properties' => $props,
             'required' => array_keys($props), 'additionalProperties' => false,
+        ];
+    }
+
+    /** The kind's first color field (filled from the photo's pixels), or null. */
+    public static function colorField(array $def)
+    {
+        foreach ($def['fields'] as $f) {
+            if ($f['type'] === 'color') {
+                return $f;
+            }
+        }
+        return null;
+    }
+
+    private static function regionSchema(string $description): array
+    {
+        $px = ['type' => 'integer'];
+        return [
+            'type' => 'object', 'description' => $description . '. A box in pixels of this image, from its top-left corner.',
+            'properties' => ['found' => ['type' => 'boolean'], 'x0' => $px, 'y0' => $px, 'x1' => $px, 'y1' => $px],
+            'required' => ['found', 'x0', 'y0', 'x1', 'y1'], 'additionalProperties' => false,
         ];
     }
 
@@ -102,7 +134,7 @@ final class LabelReader
                 'role' => 'user',
                 'content' => [
                     ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $media, 'data' => base64_encode($bytes)]],
-                    ['type' => 'text', 'text' => 'Read this ' . $def['words']['one'] . '.'],
+                    ['type' => 'text', 'text' => 'Read this ' . $def['words']['one'] . '.' . self::sizeNote($bytes)],
                 ],
             ]],
         ];
@@ -141,12 +173,42 @@ final class LabelReader
             if (($block['type'] ?? '') === 'text') {
                 $out = json_decode((string)$block['text'], true);
                 if (is_array($out)) {
-                    return self::clean($out, $def);
+                    $r = self::clean($out, $def);
+                    $color = self::colorField($def);
+                    $box = self::region($out['swatch'] ?? null);
+                    if ($color !== null && $box !== null) {
+                        $sw = Swatch::fromPhoto($bytes, $box, self::region($out['paper'] ?? null));
+                        if ($sw !== null) {
+                            $r['details'][$color['key']] = $sw['hex'];
+                        }
+                    }
+                    return $r;
                 }
             }
         }
         error_log('[ThingCollector] photo read: no JSON in ' . substr($res['body'], 0, 500));
         throw new UpstreamException('The photo reader gave an answer the app couldn\'t use. Try again.');
+    }
+
+    /** "The image is 1176 x 1568 pixels.", so boxes come back in this image's pixels. */
+    private static function sizeNote(string $bytes): string
+    {
+        $size = @getimagesizefromstring($bytes);
+        return $size ? ' The image is ' . $size[0] . ' x ' . $size[1] . ' pixels.' : '';
+    }
+
+    /** A box the model found, or null. */
+    public static function region($r)
+    {
+        if (!is_array($r) || empty($r['found'])) {
+            return null;
+        }
+        foreach (['x0', 'y0', 'x1', 'y1'] as $k) {
+            if (!isset($r[$k]) || !is_numeric($r[$k])) {
+                return null;
+            }
+        }
+        return ['x0' => (int)$r['x0'], 'y0' => (int)$r['y0'], 'x1' => (int)$r['x1'], 'y1' => (int)$r['y1']];
     }
 
     /** Trim, cap and type the answer; drop keys the kind doesn't have. */
@@ -161,7 +223,7 @@ final class LabelReader
         $in = is_array($out['details'] ?? null) ? $out['details'] : [];
         foreach ($def['fields'] as $f) {
             $v = $s($in[$f['key']] ?? '');
-            if ($v === '') {
+            if ($v === '' || $f['type'] === 'color') {
                 continue;
             }
             if ($f['type'] === 'int') {

@@ -92,6 +92,26 @@ try {
                 }
                 $f['year'] = $y;
             }
+            // A hand-filled card's own fields (sheen, room ...). Fields not sent keep their value.
+            if (isset($in['details']) && is_array($in['details']) && $handFilled) {
+                $details = InventoryRepository::details($current['details'] ?? null);
+                foreach (Kinds::fields($current['kind']) as $key => $field) {
+                    if (!array_key_exists($key, $in['details'])) {
+                        continue;
+                    }
+                    try {
+                        $v = Kinds::cleanField($field, $in['details'][$key]);
+                    } catch (InvalidArgumentException $e) {
+                        tc_fail($e->getMessage(), 400);
+                    }
+                    if ($v === null) {
+                        unset($details[$key]);
+                    } else {
+                        $details[$key] = $v;
+                    }
+                }
+                $f['details'] = $details;
+            }
             $repo->updateItem($id, $f);
             tc_respond(['ok' => true, 'item' => tc_catalog_out($repo->getItem($id))]);
 

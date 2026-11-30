@@ -84,7 +84,7 @@
           <ul class="batch">
             <template x-for="it in queue" :key="it.clientId">
               <li class="item" :class="'st-' + it.status">
-                <div class="thumb"><img x-show="it.image_url" :src="it.image_url" alt="" loading="lazy" @error="$el.style.visibility='hidden'"></div>
+                <div class="thumb" :style="swatchStyle(it)"><img x-show="it.image_url" :src="it.image_url" alt="" loading="lazy" @error="$el.style.visibility='hidden'"></div>
                 <div class="body">
                   <div class="line1">
                     <span class="num" x-text="it.display_id || (it.input_type === 'barcode' || it.status !== 'found' ? it.raw_value : '')"></span>

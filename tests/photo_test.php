@@ -23,7 +23,7 @@ define('TC_HTTP_TIMEOUT', 8);
 define('TC_USER_AGENT', 'ThingCollector/test');
 define('TC_SECRET_KEY', str_repeat('k', 40));
 define('TC_ADMIN_EMAILS', ['admin@example.com']);
-foreach (['HttpClient', 'LookupLimits', 'Kinds', 'Capture', 'LabelReader', 'Secrets', 'PhotoBilling'] as $c) {
+foreach (['HttpClient', 'LookupLimits', 'Kinds', 'Capture', 'LabelReader', 'Secrets', 'PhotoBilling', 'Swatch'] as $c) {
     require_once "$app/src/$c.php";
 }
 
@@ -57,10 +57,13 @@ check(Kinds::problems(['kind' => 'x', 'name' => 'X', 'source' => 'books', 'photo
 
 echo "The request\n";
 $schema = LabelReader::schema($paint);
-check(array_keys($schema['properties']) === ['title', 'creator', 'year', 'code', 'details'] && $schema['additionalProperties'] === false,
-    'answer has title, creator, year, code and details, nothing else');
-check(array_keys((array)$schema['properties']['details']['properties']) === array_column($paint['fields'], 'key')
-    && $schema['properties']['details']['required'] === array_column($paint['fields'], 'key'), 'details are exactly the kind\'s fields');
+$textKeys = array_values(array_diff(array_column($paint['fields'], 'key'), ['swatch']));
+check(array_keys($schema['properties']) === ['title', 'creator', 'year', 'code', 'details', 'swatch', 'paper'] && $schema['additionalProperties'] === false,
+    'answer has title, creator, year, code, details and where the swatch and paper are, nothing else');
+check(array_keys((array)$schema['properties']['details']['properties']) === $textKeys
+    && $schema['properties']['details']['required'] === $textKeys, 'details are the kind\'s fields, except the color, which is measured');
+check($schema['properties']['swatch']['required'] === ['found', 'x0', 'y0', 'x1', 'y1'] && !isset(LabelReader::schema(Kinds::get('generic'))['properties']['swatch']),
+    'only kinds with a color field are asked for a swatch');
 check(strpos($schema['properties']['details']['properties']->sheen['description'], 'Eggshell') !== false, 'field hints reach the reader');
 check(strpos($schema['properties']['creator']['description'], 'Brand or store. The paint brand') === 0, 'title/creator hints too');
 check(LabelReader::mediaType($jpeg) === 'image/jpeg' && LabelReader::mediaType("\x89PNG\r\n\x1A\nxx") === 'image/png'
@@ -75,6 +78,27 @@ check($c['title'] === 'Custom Color Match 2' && $c['year'] === null && $c['code'
 check($c['details'] === ['color_id' => 'CMC26-944557', 'sheen' => 'Eggshell', 'base' => 'B3203'], 'empty and unknown fields dropped');
 check(LabelReader::clean(['title' => str_repeat('a', 500)], $paint)['title'] === str_repeat('a', 200), 'long values capped');
 
+echo "Swatches\n";
+// A label photographed in warm light: tan "white" paper, and a brown dab.
+$img = imagecreatetruecolor(120, 60);
+imagefill($img, 0, 0, imagecolorallocate($img, 196, 176, 150));
+imagefilledrectangle($img, 10, 10, 49, 49, imagecolorallocate($img, 98, 60, 36));
+imagefilledrectangle($img, 14, 14, 16, 16, imagecolorallocate($img, 0, 0, 0)); // a speck of text at the edge
+ob_start();
+imagepng($img);
+$png = (string)ob_get_clean();
+$dab = ['x0' => 8, 'y0' => 8, 'x1' => 52, 'y1' => 52];
+$sw = Swatch::fromPhoto($png, $dab, ['x0' => 70, 'y0' => 10, 'x1' => 110, 'y1' => 50]);
+check($sw['raw'] === '#623c24', 'the dab\'s color is the middle of the box, ignoring specks and edges');
+check($sw['balanced'] && $sw['hex'] === sprintf('#%02x%02x%02x', round(98 * 245 / 196), round(60 * 245 / 176), round(36 * 245 / 150)),
+    'corrected so the paper comes out white: the warm cast is gone');
+check(Swatch::fromPhoto($png, $dab, null)['hex'] === '#623c24', 'without paper, the color as photographed');
+check(Swatch::fromPhoto($png, $dab, ['x0' => 20, 'y0' => 20, 'x1' => 40, 'y1' => 40])['balanced'] === false, '"paper" darker than the dab is ignored');
+check(Swatch::fromPhoto($png, ['x0' => 5, 'y0' => 5, 'x1' => 6, 'y1' => 6]) === null && Swatch::fromPhoto('not a photo', $dab) === null,
+    'too small a box, or not a photo: no swatch');
+check(LabelReader::region(['found' => false, 'x0' => 1, 'y0' => 1, 'x1' => 9, 'y1' => 9]) === null
+    && LabelReader::region(['found' => true, 'x0' => 1, 'y0' => 2, 'x1' => 9]) === null, 'boxes that weren\'t found or are incomplete are dropped');
+
 echo "Talking to the API\n";
 $server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", "$app/tests/fixtures/fake_anthropic.php"],
     [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
@@ -88,6 +112,7 @@ try {
         'a label comes back as card fields');
     check($reader->lastUsage === ['model' => 'claude-opus-5-5', 'usage' => ['input_tokens' => 1600, 'output_tokens' => 220]],
         'what the API reported using is kept, for billing');
+    check(!isset($r['details']['swatch']), 'a photo that isn\'t a real image gets no swatch');
     $sent = json_decode((string)file_get_contents(sys_get_temp_dir() . "/tc_fake_anthropic_$port.json"), true);
     $h = $sent['headers'];
     $b = $sent['body'];
@@ -98,6 +123,10 @@ try {
     $img = $b['messages'][0]['content'][0];
     check($img['type'] === 'image' && $img['source']['media_type'] === 'image/jpeg' && base64_decode($img['source']['data']) === $jpeg,
         'the photo is sent as a base64 image');
+    $r = $reader->read($png, $paint, 'test-key');
+    $sent = json_decode((string)file_get_contents(sys_get_temp_dir() . "/tc_fake_anthropic_$port.json"), true);
+    check(substr($sent['body']['messages'][0]['content'][1]['text'], -29) === 'The image is 120 x 60 pixels.' && $r['details']['swatch'] === $sw['hex'],
+        'the image size is sent, and the swatch is measured where the reader pointed');
     check(strpos(refused(function () use ($reader, $paint) { $reader->read("\xFF\xD8\xFF REFUSE", $paint, 'test-key'); }), 'declined') !== false
         && $reader->lastUsage !== null, 'a refusal says so, and its usage is still recorded');
     check(strpos(refused(function () use ($reader, $paint) { $reader->read("\xFF\xD8\xFF E401", $paint, 'sk-ant-someone'); }), 'your API key') !== false

@@ -90,6 +90,19 @@ check(Kinds::problems(['kind' => 'x', 'name' => 'X', 'manual' => true, 'words' =
 check(Kinds::problems(['kind' => 'x', 'name' => 'X', 'source' => 'books', 'manual' => true, 'scan_codes' => ['code_128'],
     'words' => ['one' => 'x', 'many' => 'xs', 'identifier' => 'ISBN']]) !== [], 'a looked-up kind can\'t keep store codes');
 
+echo "Editing a card's fields\n";
+$sw = ['key' => 'swatch', 'label' => 'Swatch', 'type' => 'color'];
+$n = ['key' => 'pages', 'label' => 'Pages', 'type' => 'int'];
+$t = ['key' => 'sheen', 'label' => 'Sheen', 'type' => 'text'];
+$bad = function ($f, $v) { try { Kinds::cleanField($f, $v); } catch (InvalidArgumentException $e) { return true; } return false; };
+check(Kinds::cleanField($sw, 'AF714E') === '#af714e' && Kinds::cleanField($sw, ' #a06749 ') === '#a06749' && $bad($sw, 'red') && $bad($sw, '#abc'),
+    'colors are stored as #rrggbb; anything else is refused');
+check(Kinds::cleanField($n, '1,200') === 1200 && $bad($n, '12 pages') && Kinds::cleanField($t, "  Eggshell \n ") === 'Eggshell',
+    'numbers and text are cleaned too');
+check(Kinds::cleanField($t, '') === null && Kinds::cleanField($sw, null) === null, 'empty clears a field');
+check(Kinds::problems(['kind' => 'x', 'name' => 'X', 'manual' => true, 'words' => ['one' => 'x', 'many' => 'xs'],
+    'fields' => [['key' => 'c', 'label' => 'C', 'type' => 'color', 'filter' => true]]]) === ["fields[0]: a color can't be filtered or sorted on"], 'colors can\'t be filters');
+
 echo "Unknown kinds and bad definitions\n";
 $u = Kinds::get('eight_track');
 check($u['kind'] === 'eight_track' && $u['source'] === null && $u['manual'], 'a drawer of an unknown kind still opens, filled in by hand');

@@ -441,7 +441,8 @@ textarea { width: 100%; resize: vertical; }
 .scanbar { position: relative; display: flex; align-items: center; justify-content: center; gap: .55rem; width: 100%; height: 56px;
   border: 0; background: var(--tc-navy); color: var(--tc-white); font: inherit; font-weight: 700; font-size: 1.05rem; cursor: pointer;
   padding-bottom: env(safe-area-inset-bottom); box-sizing: content-box; }
-.scanbar:hover { background: var(--tc-ink); }
+/* Always the panel's navy: no hover shade, which sticks after a tap on phones. */
+.scanbar:focus-visible { outline-offset: -6px; }
 .scanbar .count { min-width: 1.4rem; padding: 0 .35rem; border-radius: var(--tc-radius-control); background: var(--tc-white); color: var(--tc-navy); font-size: .78rem; }
 .scanbar .chev { position: absolute; right: max(16px, env(safe-area-inset-right)); top: 28px; display: grid; transform: translateY(-50%); transition: transform .25s var(--tc-ease); }
 .scanpanel.open .chev { transform: translateY(-50%) rotate(180deg); }

@@ -16,6 +16,8 @@ final class Kinds
 
     const FIELD_KEY = '/^[a-z][a-z0-9_]{0,39}$/';
     const BUILTIN_SORTS = ['recent', 'number', 'name', 'year'];
+    /** Store-label barcode formats a hand-filled kind may also scan (BarcodeDetector names). */
+    const SCAN_CODES = ['code_128', 'code_39'];
 
     /** @return array<string,array> */
     public static function all(): array
@@ -154,6 +156,10 @@ final class Kinds
             'sorts' => $sorts,
             'conditions' => $conditions,
             'links' => $def['links'],
+            'scan_codes' => $def['scan_codes'],
+            // Only offered when the site has a key, or lets people save their own (see PhotoBilling).
+            'photo_read' => $def['photo_read'] && ((defined('TC_ANTHROPIC_KEY') && is_string(TC_ANTHROPIC_KEY) && TC_ANTHROPIC_KEY !== '')
+                || (defined('TC_SECRET_KEY') && is_string(TC_SECRET_KEY) && strlen(TC_SECRET_KEY) >= 32)),
         ];
     }
 
@@ -235,6 +241,10 @@ final class Kinds
             'sorts' => array_values($sorts),
             'conditions' => $def['conditions'] ?? ['' => '—'],
             'links' => $def['links'] ?? [],
+            'scan_codes' => array_values(array_intersect(self::SCAN_CODES, (array)($def['scan_codes'] ?? []))),
+            'photo_read' => !empty($def['photo_read']) && !empty($def['manual']),
+            'photo_hint' => isset($def['photo_hint']) ? (string)$def['photo_hint'] : null,
+            'photo_hints' => array_intersect_key((array)($def['photo_hints'] ?? []), ['title' => 1, 'creator' => 1, 'year' => 1]),
         ];
     }
 
@@ -299,6 +309,17 @@ final class Kinds
             if (!empty($f['total']) && ($f['type'] ?? 'text') !== 'int') {
                 $p[] = "fields[$i] can only be totalled if its type is int";
             }
+        }
+        foreach ((array)($def['scan_codes'] ?? []) as $sc) {
+            if (!in_array($sc, self::SCAN_CODES, true)) {
+                $p[] = 'scan_codes: "' . $sc . '" must be one of ' . implode(', ', self::SCAN_CODES);
+            }
+        }
+        if (!empty($def['photo_read']) && empty($def['manual'])) {
+            $p[] = 'photo_read fills in cards by hand, so it needs manual => true';
+        }
+        if (!empty($def['scan_codes']) && !empty($def['source'])) {
+            $p[] = 'scan_codes is only for kinds without a source (the code is kept, not looked up)';
         }
         foreach ($def['sorts'] ?? [] as $s) {
             if (!in_array($s, self::BUILTIN_SORTS, true) && !in_array($s, $keys, true)) {

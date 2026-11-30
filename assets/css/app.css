@@ -148,6 +148,13 @@ textarea { width: 100%; resize: vertical; }
 .album-results li span { font-size: var(--tc-small); color: var(--tc-steel-text); }
 .manual-add { margin-top: var(--tc-s4); padding-top: var(--tc-s3); border-top: var(--tc-hairline); }
 .manual-add .hint { margin-top: 0; }
+.photo-read .hint { margin: 0; }
+.photo-billing h3 { font-size: 1rem; margin: var(--tc-s4) 0 var(--tc-s2); }
+.photo-billing .balance { font-size: 1.15rem; margin: var(--tc-s2) 0; }
+.photo-billing .balance b { font-weight: 800; }
+.photo-billing .ownkey .row input { flex: 1 1 16rem; }
+.photo-billing .amount, .photo-billing .ownkey b { font-weight: 700; white-space: nowrap; }
+.btn.file.busy { opacity: .7; cursor: progress; }
 .camera-card .cam-off .btn.primary { background: var(--tc-white); border-color: var(--tc-white); color: var(--tc-navy); }
 .import { margin-top: var(--tc-s3); border-top: var(--tc-hairline); padding-top: var(--tc-s3); }
 .import summary { cursor: pointer; font-weight: 700; }

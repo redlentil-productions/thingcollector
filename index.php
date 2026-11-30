@@ -217,6 +217,51 @@ $me = tc_me($auth, new Accounts(Database::connection())) + ['view' => $view];
         </div>
         <button class="btn" @click="signOut()">Sign out</button>
       </section>
+      <section class="panel-white wide photo-billing" x-show="billing.loaded && (billing.site_key || billing.own_keys_allowed)">
+        <h2>Reading labels from photos</h2>
+        <p class="hint">“Read label from photo” in the scan panel fills in a card from a picture of a label, such as a paint can’s lid. The photo is read by Anthropic’s Claude API.</p>
+
+        <div x-show="billing.site_key && billing.billing">
+          <p class="balance"><b x-text="money(billing.balance_micros)"></b> photo credit</p>
+          <p class="hint">A photo costs what the API charges for it plus <span x-text="billing.markup_percent"></span>% for hosting and development, usually 3–4¢. Photos that can’t be read are free. Each photo needs <span x-text="money(billing.reserve_micros)"></span> of credit to start; you’re charged only what it really cost.</p>
+          <p class="hint">Buying credit isn’t available yet. Ask the site’s owner to add some, or use your own key.</p>
+        </div>
+
+        <div class="ownkey" x-show="billing.own_keys_allowed">
+          <h3>Your own API key</h3>
+          <template x-if="billing.key_hint">
+            <div class="row">
+              <span>Photos you read use your key <b x-text="billing.key_hint"></b>. This site doesn’t charge for them.</span>
+              <button class="btn small danger" @click="removeKey()" :disabled="keyForm.busy">Remove key</button>
+            </div>
+          </template>
+          <form class="row" x-show="!billing.key_hint" @submit.prevent="saveKey()">
+            <input type="password" autocomplete="off" spellcheck="false" x-model="keyForm.key" placeholder="sk-ant-…" aria-label="Your Anthropic API key">
+            <button class="btn" :disabled="keyForm.busy || !keyForm.key.trim()" x-text="keyForm.busy ? 'Checking…' : 'Save key'"></button>
+          </form>
+          <p class="err" x-show="keyForm.error" x-text="keyForm.error"></p>
+          <p class="hint">With your own key, Anthropic bills your account for each photo and this site charges nothing. Make a separate key with a monthly spending limit in the <a href="https://console.anthropic.com/" target="_blank" rel="noopener">Anthropic Console</a>. The key is stored encrypted, but whoever runs this site could still use it, so only save one here if you trust them.</p>
+        </div>
+
+        <h3>Recent photos and credit</h3>
+        <ul class="plist">
+          <template x-for="h in billing.history" :key="h.id">
+            <li><div class="grow"><b x-text="usageTitle(h)"></b><small x-text="usageLine(h)"></small></div>
+              <span class="amount" x-text="h.amount_micros ? (h.amount_micros > 0 ? '+' : '−') + money(Math.abs(h.amount_micros)) : 'Free'"></span></li>
+          </template>
+        </ul>
+        <p class="hint" x-show="!billing.history.length">No photos read yet.</p>
+      </section>
+      <section class="panel-white" x-show="billing.admin">
+        <h2>Add credit</h2>
+        <p class="hint">For people you’re giving photo credit to by hand. A negative amount takes credit back.</p>
+        <form @submit.prevent="grantCredit()">
+          <label class="field">Their email address<input type="email" x-model="grantForm.email" required></label>
+          <label class="field">Amount in US dollars<input type="number" step="0.01" x-model="grantForm.amount" required></label>
+          <label class="field">Note <span class="opt">(optional, they’ll see it)</span><input type="text" x-model="grantForm.note" maxlength="200"></label>
+          <button class="btn primary" :disabled="grantForm.busy">Add credit</button>
+        </form>
+      </section>
       <section class="panel-white">
         <h2>Your data</h2>
         <p class="hint">A ZIP with a spreadsheet for every collection you can open, your locations, and who your collections are shared with.</p>

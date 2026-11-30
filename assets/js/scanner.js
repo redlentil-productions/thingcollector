@@ -18,19 +18,24 @@
     this.busy = false;
     this.lastSeen = {};   // code -> last time it was in view
     this.devices = [];
+    this.extra = '';      // extra formats the detector was built with, e.g. 'code_128'
     this.current = null;  // { deviceId, label, facing }
   }
 
-  BrickCamera.prototype.ensureDetector = async function () {
-    if (this.detector) return;
+  /** extra: store-label formats the kind also scans (kinds/*.php scan_codes). */
+  BrickCamera.prototype.ensureDetector = async function (extra) {
+    extra = (extra || []).filter(function (f) { return WANTED.indexOf(f) < 0; });
+    if (this.detector && this.extra === extra.join()) return;
+    this.detector = null;
     if (!('BarcodeDetector' in window)) throw new Error('This browser can’t read barcodes. Type set numbers instead.');
-    var formats = WANTED;
+    var formats = WANTED.concat(extra);
     try {
       var supported = await window.BarcodeDetector.getSupportedFormats();
-      formats = WANTED.filter(function (f) { return supported.indexOf(f) >= 0; });
+      formats = formats.filter(function (f) { return supported.indexOf(f) >= 0; });
     } catch (e) { /* older polyfills: ask for all */ }
     if (!formats.length) throw new Error('This browser can’t read box barcodes. Type set numbers instead.');
     this.detector = new window.BarcodeDetector({ formats: formats });
+    this.extra = extra.join();
   };
 
   BrickCamera.prototype.listDevices = async function () {
@@ -40,12 +45,12 @@
     } catch (e) { this.devices = []; }
   };
 
-  /** pref: { deviceId } or { facingMode } from a previous run, or null. */
-  BrickCamera.prototype.start = async function (pref, onCode) {
+  /** pref: { deviceId } or { facingMode } from a previous run, or null. extra: see ensureDetector. */
+  BrickCamera.prototype.start = async function (pref, onCode, extra) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error('Camera access needs HTTPS and a modern browser.');
     }
-    await this.ensureDetector();
+    await this.ensureDetector(extra);
     this.onCode = onCode;
     var video = { width: { ideal: 1280 }, height: { ideal: 720 } };
     if (pref && pref.deviceId) video.deviceId = { exact: pref.deviceId };

@@ -32,8 +32,8 @@ foreach ($files as $file) {
     $problems = is_array($def) ? Kinds::problems($def, $file) : ['the file must return an array'];
     check($problems === [], basename($file) . ($problems ? ': ' . implode('; ', $problems) : ' is valid'));
 }
-check(array_keys(Kinds::all()) === ['books', 'cassettes', 'cds', 'generic', 'lego', 'vinyl'], 'all six kinds load');
-check(array_keys(Kinds::enabled()) === ['books', 'cassettes', 'cds', 'lego', 'vinyl', 'generic'], 'hand-filled kind last in the New collection menu');
+check(array_keys(Kinds::all()) === ['books', 'cassettes', 'cds', 'generic', 'lego', 'paint', 'vinyl'], 'all seven kinds load');
+check(array_keys(Kinds::enabled()) === ['books', 'cassettes', 'cds', 'lego', 'paint', 'vinyl', 'generic'], 'hand-filled kind last in the New collection menu');
 check(Kinds::displayId('cds', 'fb70321f-78df-30ff-92de-21a4bc9ca16c') === null && array_keys(Kinds::fields('cds', 'total')) === ['tracks'],
     'CDs hide the release ID and total their tracks');
 
@@ -73,6 +73,22 @@ $src = new NoSource(Kinds::get('generic'));
 check($src->classify('5702017583488') === ['type' => 'barcode', 'key' => '5702017583488'], 'a barcode is recognised');
 check($src->classify('Catan') === null && $src->classify('5702017583487') === null, 'text and bad check digits are not');
 check($src->resolve('barcode', '5702017583488')['status'] === 'not_found', 'and never looked up');
+
+echo "Paint: store label codes\n";
+check(Kinds::client('paint')['scan_codes'] === ['code_128', 'code_39'] && Kinds::client('generic')['scan_codes'] === [],
+    'paint scans Code 128 and Code 39 labels; other kinds don\'t');
+$paint = new NoSource(Kinds::get('paint'));
+check($paint->classify('620126013120') !== null && $paint->classify('620126013120')['type'] === 'barcode', 'a tint-label order number is kept as the barcode');
+check($paint->classify(' cmc26-944557 ') === ['type' => 'barcode', 'key' => 'CMC26-944557'], 'letters are upper-cased, spaces dropped');
+check($paint->classify('4006381333931') === ['type' => 'barcode', 'key' => '4006381333931'], 'a retail barcode still reads as a GTIN');
+check($paint->classify('ab') === null && $paint->classify('Eggshell, low luster') === null && $paint->classify(str_repeat('9', 41)) === null,
+    'too short, prose and over-long codes are not');
+check($src->classify('620126013121') === null, 'generic still only keeps retail barcodes');
+check($paint->classify('620126013121') === ['type' => 'barcode', 'key' => '620126013121'], 'paint keeps a number that isn\'t a valid UPC, as read');
+check(Kinds::problems(['kind' => 'x', 'name' => 'X', 'manual' => true, 'words' => ['one' => 'x', 'many' => 'xs'], 'scan_codes' => ['pdf417']])
+    === ['scan_codes: "pdf417" must be one of code_128, code_39'], 'an unknown scan code format is caught');
+check(Kinds::problems(['kind' => 'x', 'name' => 'X', 'source' => 'books', 'manual' => true, 'scan_codes' => ['code_128'],
+    'words' => ['one' => 'x', 'many' => 'xs', 'identifier' => 'ISBN']]) !== [], 'a looked-up kind can\'t keep store codes');
 
 echo "Unknown kinds and bad definitions\n";
 $u = Kinds::get('eight_track');

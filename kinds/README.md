@@ -44,6 +44,10 @@ return [
 | `music_format` | With `source => 'music'`: `CD`, `Vinyl` or `Cassette`, the format chosen when a barcode or album has several releases. |
 | `manual` | `true` lets people type cards in by hand. Required when there's no source. |
 | `text_search` | `true` makes typed words (not a code) search the source by name and offer matches to pick. Needs a source that can search; only `music` can so far. |
+| `scan_codes` | Optional, kinds without a source only. Store-label formats the camera also reads, from `code_128` and `code_39`, e.g. the tint label on a paint can. The code is kept on the card, never looked up. Retail barcodes (EAN/UPC) and QR codes are always read. |
+| `photo_read` | Optional, kinds filled in by hand only. `true` offers "Read label from photo": a photo is read by the Claude API into a card's title, creator, year, label barcode and fields (see `src/LabelReader.php`). Shown only when the site sets `TC_ANTHROPIC_KEY`. |
+| `photo_hint` | With `photo_read`: one or two sentences telling the reader what the photo usually shows. |
+| `photo_hints` | With `photo_read`: what to look for in `title`, `creator` and `year`, e.g. `['creator' => 'The paint brand, or the store if no brand is shown']`. |
 | `display_id` | `as_is` (default), `strip_variant` to show `75347-1` as `75347`, or `hidden` for long codes nobody reads. |
 | `year_min` | Earliest year accepted when typing a year (default 1000). |
 | `words` | The kind's wording. `one` and `many` are required; everything else has a default. See `lego.php` for the full list. `identifier` (e.g. "Set number") is needed when there's a source; `creator` (e.g. "Artist") adds a maker column. |
@@ -64,3 +68,4 @@ Each field can have:
 | `card` | Show it on the inventory card. |
 | `path` | Show it in the "A › B" line (LEGO: theme › subtheme). |
 | `unit`, `unit_short` | Show it as "625 pieces" / "625 pcs". |
+| `hint` | For `photo_read`: what this field looks like on a label, e.g. `'The sheen name alone, e.g. "Eggshell"'`. Not shown in the app. |

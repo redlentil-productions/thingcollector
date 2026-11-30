@@ -31,7 +31,21 @@ final class HttpClient
         }
     }
 
-    private static function once(string $url, array $headers): array
+    /**
+     * POST a JSON body. No retry: the caller decides (a paid API shouldn't be asked twice).
+     * @param array<string,string> $headers
+     * @return array{status:int,body:string,retry_after:int,max_age:int}
+     */
+    public static function postJson(string $url, array $headers, array $body, int $timeout): array
+    {
+        $json = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($json === false) {
+            throw new UpstreamException('Couldn\'t encode the request.');
+        }
+        return self::once($url, $headers + ['Content-Type' => 'application/json'], $json, $timeout);
+    }
+
+    private static function once(string $url, array $headers, ?string $post = null, ?int $timeout = null): array
     {
         if (self::$beforeRequest !== null) {
             (self::$beforeRequest)();
@@ -48,7 +62,7 @@ final class HttpClient
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_MAXREDIRS => 3,
             CURLOPT_CONNECTTIMEOUT => TC_HTTP_CONNECT_TIMEOUT,
-            CURLOPT_TIMEOUT => TC_HTTP_TIMEOUT,
+            CURLOPT_TIMEOUT => $timeout ?? TC_HTTP_TIMEOUT,
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_USERAGENT => TC_USER_AGENT,
@@ -62,6 +76,10 @@ final class HttpClient
                 return strlen($line);
             },
         ]);
+        if ($post !== null) {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $post);
+            curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
+        }
         $body = curl_exec($ch);
         if ($body === false) {
             $err = curl_error($ch);

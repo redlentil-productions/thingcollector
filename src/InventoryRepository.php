@@ -239,6 +239,11 @@ final class InventoryRepository
                 $qty = (int)$r['qty'];
                 // Only a real barcode is kept (an unreadable capture is staged as type barcode too).
                 $barcode = $r['input_type'] === 'barcode' && ctype_digit((string)$r['item_key']) && Capture::checksumOk((string)$r['item_key']) ? $r['item_key'] : null;
+                // ...or a store label code, for kinds that scan those.
+                if ($barcode === null && $r['input_type'] === 'barcode' && Kinds::get((string)$r['kind'])['scan_codes']
+                    && Capture::storeCode((string)$r['item_key']) === $r['item_key']) {
+                    $barcode = $r['item_key'];
+                }
                 // A hand-filled card has no identifier, so it is always a new card.
                 $existing = false;
                 if ($hasId) {

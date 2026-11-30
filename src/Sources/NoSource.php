@@ -19,7 +19,14 @@ final class NoSource implements LookupSource
         $digits = preg_replace('/\s+/', '', trim($raw));
         if (ctype_digit($digits) && in_array(strlen($digits), [8, 12, 13, 14], true)) {
             $gtin = Capture::toGtin13($digits);
-            return $gtin === null ? null : ['type' => 'barcode', 'key' => $gtin];
+            if ($gtin !== null) {
+                return ['type' => 'barcode', 'key' => $gtin];
+            }
+        }
+        // Kinds that scan store labels keep any sensible code as it reads.
+        if (!empty($this->def['scan_codes'])) {
+            $code = Capture::storeCode($raw);
+            return $code === null ? null : ['type' => 'barcode', 'key' => $code];
         }
         return null;
     }

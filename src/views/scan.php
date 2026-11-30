@@ -61,6 +61,15 @@
             <input type="number" x-model="manual.year" min="1000" max="2100" placeholder="Year" aria-label="Year" class="year">
             <button class="btn" :disabled="!manual.title.trim()">Add</button>
           </form>
+          <div class="row photo-read" x-show="addToDef() && addToDef().photo_read && me.photo && me.photo.offered">
+            <label class="btn small file" x-show="me.photo && me.photo.available" :class="{ busy: photo.busy }" :aria-busy="photo.busy ? 'true' : 'false'">
+              <span x-text="photo.busy ? 'Reading the label…' : 'Read label from photo'"></span>
+              <input type="file" accept="image/*" capture="environment" @change="readPhoto($event)" :disabled="photo.busy">
+            </label>
+            <span class="hint" x-show="me.photo && me.photo.available" x-text="photoHint()"></span>
+            <span class="hint" x-show="me.photo && !me.photo.available"><span x-text="me.photo ? me.photo.reason : ''"></span>
+              <button type="button" class="link" @click="toggleScan(); go('account')">Go to Account</button></span>
+          </div>
           <details class="import" x-show="addToDef() && addToDef().words.import" :open="importOpen" @toggle="importOpen = $event.target.open">
             <summary x-text="addToDef() ? addToDef().words.import : ''"></summary>
             <p class="hint" x-text="addToDef() ? addToDef().words.import_hint : ''"></p>
@@ -96,6 +105,7 @@
                       <template x-for="c in writable()" :key="c.id"><option :value="String(c.id)" x-text="colName(c.id)"></option></template>
                     </select>
                   </div>
+                  <div class="via" x-show="it.match_source === 'photo'" x-text="photoLine(it)"></div>
                   <div class="via" x-show="it.match_source === 'upcitemdb' && it.upc_title">
                     Matched from listing “<span x-text="it.upc_title"></span>”.
                     <button class="link" @click="it.fixing = !it.fixing" x-text="itemDef(it).words.wrong_match"></button>

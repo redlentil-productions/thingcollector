@@ -53,6 +53,32 @@ only collections of that kind, with *New collection* set to it. Handy as a bookm
 home-screen icon for one collection. The root `.htaccess` maps these addresses, so they
 need Apache or LiteSpeed; with the PHP built-in server use `index.php?view=vinyl`.
 
+## Reading labels from photos
+
+Paint collections offer **Read label from photo**: take a picture of the can's label and the
+card fills itself in (color, color ID, sheen, base, tint formula, can size and the label's
+barcode). The photo is read by the Claude API, which costs a few cents a photo. Who pays, in order:
+
+1. **The person's own key.** Anyone can save their own Anthropic API key in *Account*;
+   Anthropic bills them directly and the site charges nothing. Needs `TC_SECRET_KEY` (keys are
+   stored encrypted with it; see `config.sample.php` for how to make one, and never change it).
+   Each key is checked with Anthropic before it's saved.
+2. **The site's key** (`TC_ANTHROPIC_KEY`):
+   - `TC_PHOTO_BILLING` off (a private copy): free for everyone who can sign in, up to
+     `TC_PHOTO_READS_PER_DAY` photos each (50 unless set; 0 = no cap).
+   - `TC_PHOTO_BILLING` on (a public site): paid from each person's photo credit, at what the
+     API charged plus `TC_PHOTO_MARKUP` (40%). A photo that comes back unreadable is free.
+     Admins (`TC_ADMIN_EMAILS`) read free, and add credit to anyone's account from *Account*.
+     Buying credit isn't built yet.
+
+Every photo is logged with its token counts and cost (`credit_ledger`), and people see their
+own history in *Account*. Costs come from a price table in `src/PhotoBilling.php`; update it,
+or set `TC_MODEL_PRICES`, when Anthropic's prices change. `TC_PHOTO_MODEL` picks the model
+(default `claude-opus-5-5`).
+
+The phone shrinks each photo to about 1.5 megapixels before sending it. The app keeps only the
+fields read from it, not the photo. Other kinds can opt in with `photo_read` (see `kinds/README.md`).
+
 ## Opening it to anyone
 
 By default only the addresses in `TC_ALLOWED_EMAILS` (and people they share a collection
@@ -92,6 +118,8 @@ database to also upgrade a copy of that one; the original is only read.
 `php tests/kinds_test.php` checks every kind definition in `kinds/`.
 `php tests/isbn_test.php` checks ISBN handling.
 `php tests/music_test.php` checks how CDs are read and chosen, from saved MusicBrainz answers.
+`php tests/photo_test.php` checks label reading against a local stand-in for the Claude API.
+`php tests/billing_test.php` checks who pays for photos, credit, and how own keys are stored.
 
 ## Layout
 
@@ -99,7 +127,7 @@ database to also upgrade a copy of that one; the original is only read.
 |---|---|
 | `index.php` | Page shell |
 | `api/` | JSON endpoints, one file per area (`auth`, `library`, `session`, `scan_handler`) |
-| `kinds/` | One definition per kind of thing (LEGO, hand-filled); see `kinds/README.md` |
+| `kinds/` | One definition per kind of thing (LEGO, books, music, paint, hand-filled); see `kinds/README.md` |
 | `src/` | Accounts, Google ID-token check, catalog repository, database; lookup sources in `src/Sources/` |
 | `assets/` | Plain CSS and JS (Alpine.js from a CDN) |
 | `data/` | `schema.sql`; with `config.php` in the app folder, the database is created here too |

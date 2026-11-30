@@ -1,6 +1,8 @@
--- Thing Collector schema, version 5 (any kind of collection; nested locations that can be shared).
+-- Thing Collector schema, version 6 (any kind of collection; nested locations that can be shared;
+-- people's own API keys and photo credit).
 -- Every statement is IF NOT EXISTS, so re-running is harmless.
 -- Older databases are upgraded by Database::migrateToV2() .. migrateToV5() before this runs.
+-- Version 6 only adds tables (user_api_keys, credit_ledger), so it needs no migration step.
 
 -- ---------------------------------------------------------------- accounts
 
@@ -220,3 +222,38 @@ CREATE TABLE IF NOT EXISTS lego_themes (
     name        TEXT NOT NULL,
     parent_id   INTEGER
 );
+
+-- ---------------------------------------------------------------- reading photos
+
+-- A person's own Claude API key, for reading label photos on their own account
+-- (see src/PhotoBilling.php). Encrypted with TC_SECRET_KEY (src/Secrets.php); the
+-- full key is never sent back to the browser, only key_hint ("sk-ant-...a1b2").
+CREATE TABLE IF NOT EXISTS user_api_keys (
+    user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    key_enc     TEXT NOT NULL,
+    key_hint    TEXT NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Photo credit and usage. Amounts are in millionths of a US dollar, so sums are exact:
+-- positive adds credit (grant, topup), negative spends it (a photo read on the site's key).
+-- A balance is the sum of a person's rows. Every photo gets a row, whoever paid for it,
+-- so people can see what reading photos costs. A photo row starts as a 'hold' for the
+-- most it could cost and is settled to the real cost once the answer is back.
+CREATE TABLE IF NOT EXISTS credit_ledger (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    entry            TEXT NOT NULL CHECK (entry IN ('grant','topup','photo')),
+    status           TEXT NOT NULL DEFAULT 'done' CHECK (status IN ('hold','done')),
+    paid_by          TEXT CHECK (paid_by IN ('credit','own_key','site')),
+    amount_micros    INTEGER NOT NULL DEFAULT 0,
+    api_cost_micros  INTEGER,                 -- what the API charged for a photo
+    model            TEXT,
+    input_tokens     INTEGER,
+    output_tokens    INTEGER,
+    collection_id    INTEGER,                 -- no foreign key: usage outlives a deleted collection
+    note             TEXT,
+    created_by       INTEGER,                 -- the admin who added a grant
+    created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_credit_ledger_user ON credit_ledger(user_id, id);

@@ -62,6 +62,27 @@
     } catch (e) { throw new ApiError('Can’t reach the server. Check your connection.', 0); }
     return parse(res);
   }
+  /**
+   * A photo as a JPEG data URL, at most 1568 px on its long edge: enough to read a label,
+   * and small enough to upload quickly from a phone. (The model works at about that size.)
+   */
+  async function shrinkPhoto(file) {
+    var MAX = 1568, img;
+    try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch (e) {
+      img = await new Promise(function (ok, fail) {
+        var el = new Image(), url = URL.createObjectURL(file);
+        el.onload = function () { URL.revokeObjectURL(url); ok(el); };
+        el.onerror = function () { URL.revokeObjectURL(url); fail(new Error('That file isn’t a photo this browser can open.')); };
+        el.src = url;
+      });
+    }
+    var w = img.width, h = img.height, s = Math.min(1, MAX / Math.max(w, h));
+    var canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * s); canvas.height = Math.round(h * s);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  }
   /** "api/x.php?action=y" plus a collection, for calls about one collection. */
   function col(url, cid) { return url + (url.indexOf('?') < 0 ? '?' : '&') + 'collection_id=' + encodeURIComponent(cid); }
 
@@ -142,6 +163,11 @@
       manual: { title: '', creator: '', year: '' },
       albumSearch: { q: '', loading: false, done: false, albums: [] },
       importOpen: false,
+      photo: { busy: false }, // a label photo being read
+      billing: { loaded: false, own_keys_allowed: false, site_key: false, billing: false, markup_percent: 40, reserve_micros: 0,
+                 key_hint: null, balance_micros: 0, admin: false, history: [] },
+      keyForm: { key: '', busy: false, error: '' },
+      grantForm: { email: '', amount: '', note: '', busy: false },
       importText: '',
       committing: false,
       camera: { on: false, error: '', label: '', count: 0, mirrored: false, flash: false },
@@ -171,6 +197,7 @@
         if ((m = h.match(/^c\/(\d+)$/)) && this.collection(+m[1])) { this.showCollection(+m[1]); return; }
         if ((m = h.match(/^l\/(\d+)$/)) && this.place(+m[1])) { this.showLocation(+m[1]); return; }
         this.page = h === 'locations' || h === 'account' ? h : 'collections';
+        if (this.page === 'account') this.loadBilling();
         window.scrollTo(0, 0);
       },
       go(hash) { if (window.location.hash === '#' + hash) this.route(); else window.location.hash = hash; },
@@ -1038,6 +1065,94 @@
           self.showBatch();
         }).catch(function (e) { self.toast(e.message, 'error'); });
       },
+      /** A photo of a label, shrunk on the phone, read on the server into a staged card. */
+      async readPhoto(ev) {
+        var input = ev.target, file = input.files && input.files[0], c = this.addToCol(), self = this;
+        input.value = '';
+        if (!file || !c || this.photo.busy) return;
+        this.photo.busy = true;
+        try {
+          var image = await shrinkPhoto(file);
+          var sid = await this.sessionFor(c.id);
+          var d = await apiPost(col('api/session.php?action=add_photo', c.id), { session_id: sid, image: image });
+          var row = this.fromServer(d, c.id);
+          row.charged = d.charged_micros; row.paid_by = d.paid_by;
+          if (d.photo) this.me.photo = d.photo;
+          var at = this.queue.findIndex(function (q) { return q.item_id === d.item_id; });
+          if (at >= 0) { row.clientId = this.queue[at].clientId; this.queue.splice(at, 1, row); } else { this.queue.unshift(row); }
+          if (row.status === 'not_found') { row.fixName = ''; }
+          this.showBatch();
+          if (d.merged) this.toast('Filled in the label you scanned.');
+        } catch (e) {
+          if (e.data && e.data.photo) self.me.photo = e.data.photo;
+          self.toast(e.message || 'Couldn’t read that photo.', 'error');
+        }
+        this.photo.busy = false;
+      },
+      photoHint() {
+        var via = this.me.photo && this.me.photo.via;
+        return via === 'credit' ? 'Paid from your photo credit, usually 3–4¢. Check the card before adding.'
+          : via === 'own_key' ? 'Uses your own API key. Check the card before adding.'
+          : 'Fills in a card from the label. Check it before adding.';
+      },
+      // ---------------------------------------------------------- photo credit and keys
+      /** 3.4¢ under a dollar, $4.21 from a dollar up. */
+      money(micros) {
+        var m = Math.abs(micros || 0);
+        if (m < 1000000) return (Math.round(m / 1000) / 10).toString() + '¢';
+        return '$' + (m / 1000000).toFixed(2);
+      },
+      async loadBilling() {
+        try { Object.assign(this.billing, await apiGet('api/account.php?action=photo'), { loaded: true }); this.me.photo = this.billing.photo; }
+        catch (e) { /* the panel stays hidden */ }
+      },
+      async saveKey() {
+        var f = this.keyForm; f.busy = true; f.error = '';
+        try {
+          Object.assign(this.billing, await apiPost('api/account.php?action=save_key', { key: f.key.trim() }));
+          this.me.photo = this.billing.photo; f.key = '';
+          this.toast('Key saved. Photos you read now use it.');
+        } catch (e) { f.error = e.message; }
+        f.busy = false;
+      },
+      async removeKey() {
+        if (!window.confirm('Remove your API key from this site? Photos will use your photo credit instead, if you have any.')) return;
+        this.keyForm.busy = true;
+        try { Object.assign(this.billing, await apiPost('api/account.php?action=remove_key', {})); this.me.photo = this.billing.photo; this.toast('Key removed.'); }
+        catch (e) { this.toast(e.message, 'error'); }
+        this.keyForm.busy = false;
+      },
+      async grantCredit() {
+        var f = this.grantForm; f.busy = true;
+        try {
+          Object.assign(this.billing, await apiPost('api/account.php?action=grant_credit', { email: f.email.trim(), amount: f.amount, note: f.note.trim() }));
+          this.toast('Added ' + (f.amount < 0 ? '−' : '') + this.money(Math.abs(f.amount) * 1000000) + ' for ' + f.email.trim() + '.');
+          f.email = ''; f.amount = ''; f.note = '';
+        } catch (e) { this.toast(e.message, 'error'); }
+        f.busy = false;
+      },
+      usageTitle(h) {
+        if (h.entry === 'photo') return 'Photo' + (h.collection ? ' · ' + h.collection : '');
+        return h.amount_micros >= 0 ? 'Credit added' : 'Credit taken back';
+      },
+      usageLine(h) {
+        var when = new Date(h.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+        if (h.entry !== 'photo') return when + (h.note ? ' · ' + h.note : '');
+        if (h.pending) return when + ' · reading…';
+        var by = { own_key: 'your own key', credit: 'photo credit', site: 'the site’s key' }[h.paid_by] || '';
+        var parts = [when, 'paid by ' + by];
+        if (h.api_cost_micros !== null) parts.push('API cost ' + this.money(h.api_cost_micros));
+        if (h.note) parts.push(h.note);
+        return parts.join(' · ');
+      },
+      /** "Read from the photo: Color ID CMC26-944557 · Sheen Eggshell ..." for a batch row. */
+      photoLine(it) {
+        var d = it.details || {};
+        var parts = (this.itemDef(it).fields || []).filter(function (f) { return d[f.key] !== undefined && d[f.key] !== ''; })
+          .map(function (f) { return f.label + ': ' + d[f.key]; });
+        var cost = it.paid_by === 'credit' ? ' (' + (it.charged ? this.money(it.charged) + ' from your credit' : 'free') + ')' : '';
+        return 'Read from the photo' + cost + (parts.length ? ': ' + parts.join(' · ') : '') + '. You can edit it after adding.';
+      },
       statusLabel(it) {
         if (it.status === 'choose') return 'Which collection?';
         return { pending: 'Looking up', found: it.in_inventory ? 'In inventory' : 'New', not_found: 'Not found', error: 'Failed', duplicate: 'Duplicate' }[it.status] || it.status;
@@ -1139,7 +1254,7 @@
           cam = cam || new window.BrickCamera(document.getElementById('bs-video'));
           var self = this;
           var saved = null; try { saved = JSON.parse(lsGet(LS.camera) || 'null'); } catch (e) {}
-          var info = await cam.start(saved, function (code) { self.onDetected(code); });
+          var info = await cam.start(saved, function (code) { self.onDetected(code); }, this.kd.scan_codes);
           this.camera.on = true;
           this.camera.label = info.label || '';
           this.camera.count = info.count;

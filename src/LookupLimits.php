@@ -54,6 +54,27 @@ final class LookupLimits
         }
     }
 
+    /**
+     * Count one photo read (a paid request), or refuse it. TC_PHOTO_READS_PER_DAY caps
+     * them per person per UTC day; 0 = no cap.
+     * @throws UpstreamException
+     */
+    public static function spendPhoto(PDO $db, int $userId, int $now): void
+    {
+        $cap = (int)TC_PHOTO_READS_PER_DAY;
+        if ($cap <= 0) {
+            return;
+        }
+        $key = 'photos:' . $userId . ':d:' . gmdate('Y-m-d', $now);
+        $st = $db->prepare('SELECT CAST(value AS INTEGER) FROM kv_cache WHERE key = :k');
+        $st->execute([':k' => $key]);
+        if ((int)$st->fetchColumn() >= $cap) {
+            throw new UpstreamException('You\'ve read ' . $cap . ' photos today, the daily limit. Add things by hand, or read more photos tomorrow.');
+        }
+        $db->prepare("INSERT INTO kv_cache (key, value, expires_at) VALUES (:k, '1', :e)
+            ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1")->execute([':k' => $key, ':e' => $now + 2 * 86400]);
+    }
+
     /** Lookups counted today (UTC) for this person. */
     public static function usedToday(PDO $db, int $userId, int $now): int
     {

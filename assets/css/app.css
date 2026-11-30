@@ -129,6 +129,8 @@ textarea { width: 100%; resize: vertical; }
 .viewfinder.mirrored video { transform: scaleX(-1); }
 .cam-off { padding: var(--tc-s5); text-align: center; color: var(--tc-steel-1); }
 .cam-off .err { color: var(--tc-white); }
+.photo-first { display: flex; flex-direction: column; align-items: center; gap: var(--tc-s2); }
+.photo-first p { margin: 0; }
 .reticle { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .reticle span { width: 72%; height: 34%; border: 2px solid var(--tc-white); }
 .flash { position: absolute; inset: 0; border: 4px solid var(--tc-red); pointer-events: none; }

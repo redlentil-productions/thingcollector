@@ -188,6 +188,7 @@ final class Kinds
             'links' => $def['links'],
             'scan_codes' => $def['scan_codes'],
             // Only offered when the site has a key, or lets people save their own (see PhotoBilling).
+            'photo_first' => $def['photo_first'],
             'photo_read' => $def['photo_read'] && ((defined('TC_ANTHROPIC_KEY') && is_string(TC_ANTHROPIC_KEY) && TC_ANTHROPIC_KEY !== '')
                 || (defined('TC_SECRET_KEY') && is_string(TC_SECRET_KEY) && strlen(TC_SECRET_KEY) >= 32)),
         ];
@@ -273,6 +274,7 @@ final class Kinds
             'links' => $def['links'] ?? [],
             'scan_codes' => array_values(array_intersect(self::SCAN_CODES, (array)($def['scan_codes'] ?? []))),
             'photo_read' => !empty($def['photo_read']) && !empty($def['manual']),
+            'photo_first' => !empty($def['photo_first']) && !empty($def['photo_read']) && !empty($def['manual']),
             'photo_hint' => isset($def['photo_hint']) ? (string)$def['photo_hint'] : null,
             'photo_hints' => array_intersect_key((array)($def['photo_hints'] ?? []), ['title' => 1, 'creator' => 1, 'year' => 1]),
         ];
@@ -347,6 +349,9 @@ final class Kinds
             if (!in_array($sc, self::SCAN_CODES, true)) {
                 $p[] = 'scan_codes: "' . $sc . '" must be one of ' . implode(', ', self::SCAN_CODES);
             }
+        }
+        if (!empty($def['photo_first']) && empty($def['photo_read'])) {
+            $p[] = 'photo_first needs photo_read => true';
         }
         if (!empty($def['photo_read']) && empty($def['manual'])) {
             $p[] = 'photo_read fills in cards by hand, so it needs manual => true';

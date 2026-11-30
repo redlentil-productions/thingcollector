@@ -14,11 +14,22 @@
             <div class="reticle" x-show="camera.on"><span></span></div>
             <div class="cam-off" x-show="!camera.on">
               <p class="err" x-show="camera.error" x-text="camera.error"></p>
-              <button class="btn primary" @click="startCamera()">Start camera</button>
+              <!-- Kinds read from a label photo first (paint): the photo is the main action. -->
+              <template x-if="photoFirst()">
+                <div class="photo-first">
+                  <label class="btn primary file" :class="{ busy: photo.busy }" :aria-busy="photo.busy ? 'true' : 'false'" :title="photoHint()">
+                    <span x-text="photo.busy ? 'Reading the label…' : 'Read label from photo'"></span>
+                    <input type="file" accept="image/*" capture="environment" @change="readPhoto($event)" :disabled="photo.busy">
+                  </label>
+                  <p>Take or choose a photo of the label.</p>
+                  <button type="button" class="link" @click="startCamera()">Scan a barcode instead</button>
+                </div>
+              </template>
+              <button class="btn primary" x-show="!photoFirst()" @click="startCamera()">Start camera</button>
             </div>
             <div class="flash" x-show="camera.flash" x-transition.opacity.duration.300ms></div>
           </div>
-          <div class="cam-controls" x-show="camera.on || photoReady()">
+          <div class="cam-controls" x-show="camera.on || (photoReady() && !photoFirst())">
             <button class="btn small" x-show="camera.on" @click="stopCamera()">Stop camera</button>
             <button class="btn small" x-show="camera.on && camera.count > 1" @click="nextCamera()">Switch camera</button>
             <label class="btn small file photo-read" x-show="photoReady()" :class="{ busy: photo.busy }" :aria-busy="photo.busy ? 'true' : 'false'" :title="photoHint()">

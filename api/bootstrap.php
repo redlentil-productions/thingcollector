@@ -88,6 +88,18 @@ if (!defined('TC_PHOTO_TIMEOUT')) {
 if (!defined('TC_PHOTO_READS_PER_DAY')) {
     define('TC_PHOTO_READS_PER_DAY', 50);
 }
+if (!defined('TC_PHOTO_BILLING')) {
+    define('TC_PHOTO_BILLING', false); // false: the site's key is free to everyone, capped per day
+}
+if (!defined('TC_PHOTO_MARKUP')) {
+    define('TC_PHOTO_MARKUP', 0.40);
+}
+if (!defined('TC_SECRET_KEY')) {
+    define('TC_SECRET_KEY', ''); // without it, people can't save their own API keys
+}
+if (!defined('TC_ADMIN_EMAILS')) {
+    define('TC_ADMIN_EMAILS', []);
+}
 require_once __DIR__ . '/../src/Database.php';
 require_once __DIR__ . '/../src/Capture.php';
 require_once __DIR__ . '/../src/HttpClient.php';
@@ -99,6 +111,8 @@ require_once __DIR__ . '/../src/OpenLibraryClient.php';
 require_once __DIR__ . '/../src/MusicBrainzClient.php';
 require_once __DIR__ . '/../src/Kinds.php';
 require_once __DIR__ . '/../src/LabelReader.php';
+require_once __DIR__ . '/../src/Secrets.php';
+require_once __DIR__ . '/../src/PhotoBilling.php';
 require_once __DIR__ . '/../src/Sources/LookupSource.php';
 require_once __DIR__ . '/../src/Sources/LegoSource.php';
 require_once __DIR__ . '/../src/Sources/NoSource.php';
@@ -326,6 +340,8 @@ function tc_me(array $ctx, Accounts $acc): array
         }, $acc->memberships($ctx['user_id'])),
         'collection_id' => $ctx['collection_id'],
         'role' => $ctx['role'],
+        // Whether "Read label from photo" works for them now (see PhotoBilling).
+        'photo' => (new PhotoBilling(Database::connection(), (int)$ctx['user_id'], (string)$ctx['email']))->availability(),
         'kind' => $ctx['collection_id'] !== null ? Kinds::client($acc->collectionKind((int)$ctx['collection_id'])) : null,
         'kinds' => array_values(array_map(function ($d) {
             return ['kind' => $d['kind'], 'name' => $d['name'], 'blurb' => $d['blurb'], 'named' => $d['named']];

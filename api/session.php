@@ -217,8 +217,15 @@ try {
                 tc_fail('That batch is closed. Reload to start a new one.', 404);
             }
             $def = Kinds::get($repo->kind());
-            if (!$def['photo_read'] || !LabelReader::enabled()) {
+            if (!$def['photo_read']) {
                 tc_fail('Reading photos isn\'t turned on for ' . $def['words']['many'] . '.', 400);
+            }
+            $db = Database::connection();
+            $bill = new PhotoBilling($db, (int)$ctx['user_id'], (string)$ctx['email']);
+            try {
+                $payer = $bill->payer();
+            } catch (UpstreamException $e) {
+                tc_fail($e->getMessage(), 402, null, ['photo' => $bill->availability()]);
             }
             if ($repo->countStaged($sid) >= TC_SESSION_ITEM_LIMIT) {
                 tc_fail('This batch is full (' . TC_SESSION_ITEM_LIMIT . ' items). Commit it and start another.', 409);
@@ -231,12 +238,23 @@ try {
             if ($bytes === false || $bytes === '') {
                 tc_fail('No photo came through. Try again.', 400);
             }
+            // The site's key read free (a private copy, or an admin) is capped per day.
+            $reader = new LabelReader();
+            $hold = null;
             try {
-                LookupLimits::spendPhoto(Database::connection(), (int)$ctx['user_id'], time());
-                $r = (new LabelReader())->read($bytes, $def);
+                if ($payer['mode'] === 'site' && !$bill->isAdmin()) {
+                    LookupLimits::spendPhoto($db, (int)$ctx['user_id'], time());
+                }
+                $hold = $bill->hold($payer['mode'], (int)$ctx['collection_id']);
+                $r = $reader->read($bytes, $def, $payer['key']);
             } catch (UpstreamException $e) {
-                tc_fail($e->getMessage(), 502, $e);
+                if ($hold !== null) {
+                    $bill->settle($hold, $reader->lastUsage, false); // an unusable answer is on the site
+                }
+                tc_fail($e->getMessage(), 502, $e, ['photo' => $bill->availability()]);
             }
+            $readable = $r['title'] !== '' || $r['details'] !== [];
+            $charged = $bill->settle($hold, $reader->lastUsage, $readable);
 
             // The code under the label's barcode, if it reads like one this kind keeps.
             $c = $r['code'] !== '' ? tc_source($repo)->classify($r['code']) : null;
@@ -257,7 +275,8 @@ try {
                 'year' => $r['year'], 'details' => $r['details'],
                 'message' => $found ? null : 'Couldn\'t read a ' . strtolower((string)$def['words']['title']) . ' on that label. Type it in to keep the rest.',
             ]);
-            tc_respond(['ok' => true, 'merged' => (bool)$existing] + tc_staged_out($repo->staged($id), $repo));
+            tc_respond(['ok' => true, 'merged' => (bool)$existing, 'paid_by' => $payer['mode'], 'charged_micros' => $charged,
+                'photo' => $bill->availability()] + tc_staged_out($repo->staged($id), $repo));
 
         case 'commit':
             tc_require_method('POST');

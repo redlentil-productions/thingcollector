@@ -50,12 +50,29 @@ define('TC_GOOGLE_CERTS_URL', 'https://www.googleapis.com/oauth2/v1/certs');
 define('TC_UPCITEMDB_KEY', '');
 
 // ---- Reading labels from photos (optional) --------------------------------
-// Fills in paint cards from a photo of the can's label, using the Claude API.
-// console.anthropic.com -> API keys. Leave '' to turn photo reading off.
-// Each photo is one paid request (a few cents); TC_PHOTO_READS_PER_DAY caps them per person.
+// Fills in paint cards from a photo of the can's label, using the Claude API. Each photo
+// is one paid request (a few cents). Who pays, in order: the person's own key (saved in
+// Account), then the site's key below. See README.md, "Reading labels from photos".
+//
+// The site's key: console.anthropic.com -> API keys. '' = only people's own keys.
 define('TC_ANTHROPIC_KEY', '');
+// false (a private copy): the site's key is free for everyone who can sign in, capped at
+// TC_PHOTO_READS_PER_DAY each. true (a public site): photos on the site's key are paid from
+// each person's credit, at the API's cost plus TC_PHOTO_MARKUP; admins read free.
+define('TC_PHOTO_BILLING', false);
+define('TC_PHOTO_MARKUP', 0.40);            // 0.40 = API cost + 40%
+define('TC_PHOTO_READS_PER_DAY', 50);       // free reads on the site's key; 0 = no cap
+// Encrypts the API keys people save in Account. Without it they can't save one.
+// Make one with:  php -r 'echo bin2hex(random_bytes(32)), "\n";'
+// Keep it secret, and don't change it: saved keys can't be read with a different one.
+define('TC_SECRET_KEY', '');
+// Who can add photo credit to people's accounts by hand (Account -> Add credit).
+define('TC_ADMIN_EMAILS', [
+    // 'you@example.com',
+]);
 define('TC_PHOTO_MODEL', 'claude-opus-5-5');
-define('TC_PHOTO_READS_PER_DAY', 50);       // 0 = no cap
+// Prices per million tokens, if they change or you pick another model:
+// define('TC_MODEL_PRICES', ['claude-opus-5-5' => [4.00, 20.00]]);
 define('TC_PHOTO_TIMEOUT', 60);             // seconds; reading a photo takes longer than a lookup
 define('TC_ANTHROPIC_BASE', 'https://api.anthropic.com/v1');
 

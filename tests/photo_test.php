@@ -21,7 +21,9 @@ define('TC_LOOKUPS_PER_DAY', 0);
 define('TC_HTTP_CONNECT_TIMEOUT', 5);
 define('TC_HTTP_TIMEOUT', 8);
 define('TC_USER_AGENT', 'ThingCollector/test');
-foreach (['HttpClient', 'LookupLimits', 'Kinds', 'Capture', 'LabelReader'] as $c) {
+define('TC_SECRET_KEY', str_repeat('k', 40));
+define('TC_ADMIN_EMAILS', ['admin@example.com']);
+foreach (['HttpClient', 'LookupLimits', 'Kinds', 'Capture', 'LabelReader', 'Secrets', 'PhotoBilling'] as $c) {
     require_once "$app/src/$c.php";
 }
 
@@ -81,26 +83,28 @@ for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) {
 }
 $reader = new LabelReader();
 try {
-    $r = $reader->read($jpeg, $paint);
+    $r = $reader->read($jpeg, $paint, 'test-key');
     check($r['title'] === 'Custom Color Match 2' && $r['details']['color_id'] === 'CMC26-944557' && $r['details']['formula'] !== '',
         'a label comes back as card fields');
+    check($reader->lastUsage === ['model' => 'claude-opus-5-5', 'usage' => ['input_tokens' => 1600, 'output_tokens' => 220]],
+        'what the API reported using is kept, for billing');
     $sent = json_decode((string)file_get_contents(sys_get_temp_dir() . "/tc_fake_anthropic_$port.json"), true);
     $h = $sent['headers'];
     $b = $sent['body'];
     check($h['x-api-key'] === 'test-key' && $h['anthropic-version'] === '2026-10-21' && $h['anthropic-beta'] === 'server-side-fallback-2026-07-01',
         'sends the key, API version and the fallback beta');
-    check($b['model'] === 'claude-opus-5-5' && $b['fallbacks'] === 'default' && $b['output_config']['effort'] === 'low'
+    check($b['model'] === 'claude-opus-5-5' && $b['fallbacks'] === 'default' && $b['output_config']['effort'] === 'low' && $b['max_tokens'] === 4000
         && $b['output_config']['format']['type'] === 'json_schema' && !isset($b['thinking']), 'model, fallbacks, low effort, structured output');
     $img = $b['messages'][0]['content'][0];
     check($img['type'] === 'image' && $img['source']['media_type'] === 'image/jpeg' && base64_decode($img['source']['data']) === $jpeg,
         'the photo is sent as a base64 image');
-    check(strpos(refused(function () use ($reader, $paint) { $reader->read("\xFF\xD8\xFF REFUSE", $paint); }), 'declined') !== false,
-        'a refusal says so');
-    check(strpos(refused(function () use ($reader, $paint) { $reader->read("\xFF\xD8\xFF E401", $paint); }), 'key was refused') !== false,
-        'a bad key says where to fix it');
-    check(strpos(refused(function () use ($reader, $paint) { $reader->read("\xFF\xD8\xFF E529", $paint); }), 'busy') !== false,
+    check(strpos(refused(function () use ($reader, $paint) { $reader->read("\xFF\xD8\xFF REFUSE", $paint, 'test-key'); }), 'declined') !== false
+        && $reader->lastUsage !== null, 'a refusal says so, and its usage is still recorded');
+    check(strpos(refused(function () use ($reader, $paint) { $reader->read("\xFF\xD8\xFF E401", $paint, 'sk-ant-someone'); }), 'your API key') !== false
+        && $reader->lastUsage === null, 'someone\'s own bad key sends them to Account; nothing was billed');
+    check(strpos(refused(function () use ($reader, $paint) { $reader->read("\xFF\xD8\xFF E529", $paint, 'test-key'); }), 'busy') !== false,
         'overloaded says try again');
-    check(strpos(refused(function () use ($reader, $paint) { $reader->read('GIF89a', $paint); }), 'JPEG') !== false,
+    check(strpos(refused(function () use ($reader, $paint) { $reader->read('GIF89a', $paint, 'test-key'); }), 'JPEG') !== false,
         'other files never leave the server');
 } finally {
     proc_terminate($server);

@@ -157,8 +157,9 @@ final class Kinds
             'conditions' => $conditions,
             'links' => $def['links'],
             'scan_codes' => $def['scan_codes'],
-            // Only offered once the site has an API key for the photo reader (see LabelReader).
-            'photo_read' => $def['photo_read'] && defined('TC_ANTHROPIC_KEY') && is_string(TC_ANTHROPIC_KEY) && TC_ANTHROPIC_KEY !== '',
+            // Only offered when the site has a key, or lets people save their own (see PhotoBilling).
+            'photo_read' => $def['photo_read'] && ((defined('TC_ANTHROPIC_KEY') && is_string(TC_ANTHROPIC_KEY) && TC_ANTHROPIC_KEY !== '')
+                || (defined('TC_SECRET_KEY') && is_string(TC_SECRET_KEY) && strlen(TC_SECRET_KEY) >= 32)),
         ];
     }
 

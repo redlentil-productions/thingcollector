@@ -9,20 +9,21 @@
  * kind's fields, so nothing is parsed out of free text. Every value is a string; an
  * empty string means "not on the label".
  *
- * Off unless TC_ANTHROPIC_KEY is set. Each read is a paid request, so it is capped per
- * person per day (TC_PHOTO_READS_PER_DAY) on top of the usual lookup limits.
+ * Which key it uses, and who pays, is decided by PhotoBilling. After a read, $lastUsage
+ * holds what the API reported (set whenever the API answered, even if the answer was
+ * unusable), so the cost can be recorded either way.
  */
 final class LabelReader
 {
     const API_VERSION = '2026-10-21';
+    /** Room for low-effort thinking plus the answer (a few hundred tokens). Also bounds the cost. */
+    const MAX_TOKENS = 4000;
+
+    /** @var array|null ['model' => string, 'usage' => array] from the last answer */
+    public $lastUsage = null;
     const MAX_BYTES = 5 * 1024 * 1024; // the API's limit for one image
     /** Models that take server-side refusal fallbacks (re-run on another model if one declines). */
     const FALLBACK_MODELS = ['claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1'];
-
-    public static function enabled(): bool
-    {
-        return defined('TC_ANTHROPIC_KEY') && is_string(TC_ANTHROPIC_KEY) && TC_ANTHROPIC_KEY !== '';
-    }
 
     /** image/jpeg, image/png or image/webp from the first bytes, or null. */
     public static function mediaType(string $bytes)
@@ -78,8 +79,9 @@ final class LabelReader
      * @return array{title:string,creator:string,year:?int,code:string,details:array<string,string|int>}
      * @throws UpstreamException
      */
-    public function read(string $bytes, array $def): array
+    public function read(string $bytes, array $def, string $apiKey): array
     {
+        $this->lastUsage = null;
         $media = self::mediaType($bytes);
         if ($media === null) {
             throw new UpstreamException('That photo isn\'t a JPEG, PNG or WebP image.');
@@ -87,10 +89,10 @@ final class LabelReader
         if (strlen($bytes) > self::MAX_BYTES) {
             throw new UpstreamException('That photo is too large. Try again with a smaller one.');
         }
-        $model = defined('TC_PHOTO_MODEL') && TC_PHOTO_MODEL !== '' ? TC_PHOTO_MODEL : 'claude-opus-5-5';
+        $model = PhotoBilling::model();
         $body = [
             'model' => $model,
-            'max_tokens' => 8000,
+            'max_tokens' => self::MAX_TOKENS,
             'system' => self::instructions($def),
             'output_config' => [
                 'effort' => 'low', // reading a label is a simple task
@@ -104,7 +106,7 @@ final class LabelReader
                 ],
             ]],
         ];
-        $headers = ['x-api-key' => TC_ANTHROPIC_KEY, 'anthropic-version' => self::API_VERSION];
+        $headers = ['x-api-key' => $apiKey, 'anthropic-version' => self::API_VERSION];
         if (in_array($model, self::FALLBACK_MODELS, true)) {
             $headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
             $body['fallbacks'] = 'default';
@@ -114,7 +116,12 @@ final class LabelReader
         if ($res['status'] !== 200) {
             error_log('[ThingCollector] photo read failed: HTTP ' . $res['status'] . ' ' . substr($res['body'], 0, 500));
             if ($res['status'] === 401 || $res['status'] === 403) {
-                throw new UpstreamException('The photo reader\'s API key was refused. Check TC_ANTHROPIC_KEY in the settings file.');
+                throw new UpstreamException($apiKey === PhotoBilling::siteKey()
+                    ? 'The photo reader\'s API key was refused. Check TC_ANTHROPIC_KEY in the settings file.'
+                    : 'Anthropic refused your API key. Check it, or remove it, in Account.');
+            }
+            if ($res['status'] === 400 && strpos($res['body'], 'credit balance') !== false) {
+                throw new UpstreamException('That API key\'s Anthropic account is out of credit.');
             }
             if ($res['status'] === 429 || $res['status'] >= 500) {
                 throw new UpstreamException('The photo reader is busy. Try again in a minute.');
@@ -122,6 +129,7 @@ final class LabelReader
             throw new UpstreamException('The photo reader couldn\'t take that photo (HTTP ' . $res['status'] . ').');
         }
         $msg = HttpClient::json($res['body'], 'The photo reader');
+        $this->lastUsage = ['model' => (string)($msg['model'] ?? $model), 'usage' => is_array($msg['usage'] ?? null) ? $msg['usage'] : []];
         $stop = $msg['stop_reason'] ?? '';
         if ($stop === 'refusal') {
             throw new UpstreamException('The photo reader declined that photo. Add it by hand instead.');

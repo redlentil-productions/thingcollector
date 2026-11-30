@@ -27,13 +27,13 @@
     extra = (extra || []).filter(function (f) { return WANTED.indexOf(f) < 0; });
     if (this.detector && this.extra === extra.join()) return;
     this.detector = null;
-    if (!('BarcodeDetector' in window)) throw new Error('This browser can’t read barcodes. Type set numbers instead.');
+    if (!('BarcodeDetector' in window)) throw new Error('This browser can’t read barcodes. Type the code below instead.');
     var formats = WANTED.concat(extra);
     try {
       var supported = await window.BarcodeDetector.getSupportedFormats();
       formats = formats.filter(function (f) { return supported.indexOf(f) >= 0; });
     } catch (e) { /* older polyfills: ask for all */ }
-    if (!formats.length) throw new Error('This browser can’t read box barcodes. Type set numbers instead.');
+    if (!formats.length) throw new Error('This browser can’t read these barcodes. Type the code below instead.');
     this.detector = new window.BarcodeDetector({ formats: formats });
     this.extra = extra.join();
   };

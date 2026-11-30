@@ -1103,6 +1103,8 @@
       photoOffered() { var d = this.addToDef(); return !!(d && d.photo_read && this.me.photo && this.me.photo.offered); },
       /** ... and it works for them right now. */
       photoReady() { return this.photoOffered() && this.me.photo.available; },
+      /** ... and it's the main way to add this kind, so it replaces Start camera (kinds/*.php photo_first). */
+      photoFirst() { return this.photoReady() && !!this.addToDef().photo_first; },
       photoHint() {
         var via = this.me.photo && this.me.photo.via;
         return via === 'credit' ? 'Paid from your photo credit, usually 3–4¢. Check the card before adding.'

@@ -15,6 +15,9 @@ return [
 
     // "Read label from photo" (needs TC_ANTHROPIC_KEY; see src/LabelReader.php).
     'photo_read' => true,
+    // Store label barcodes are only order numbers, so the photo, not the camera, is the
+    // main way to add paint: it replaces Start camera when photo reading is available.
+    'photo_first' => true,
     'photo_hint' => 'Usually the label on the lid or side of a paint can: either a store tint label '
         . '(base, product, sheen, color, colorant formula, barcode) or the maker\'s printed label.',
     'photo_hints' => [

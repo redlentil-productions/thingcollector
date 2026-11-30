@@ -52,6 +52,9 @@ $jpeg = "\xFF\xD8\xFF\xE0" . str_repeat('x', 100);
 echo "Kinds\n";
 check($paint['photo_read'] && !Kinds::get('generic')['photo_read'] && !Kinds::get('books')['photo_read'], 'paint reads photos; other kinds don\'t yet');
 check(Kinds::client('paint')['photo_read'] === true, 'offered to the page once a key is set');
+check(Kinds::client('paint')['photo_first'] === true && Kinds::client('cds')['photo_first'] === false, 'paint leads with the photo; other kinds with the camera');
+check(Kinds::problems(['kind' => 'x', 'name' => 'X', 'manual' => true, 'photo_first' => true, 'words' => ['one' => 'x', 'many' => 'xs']])
+    === ['photo_first needs photo_read => true'], 'photo_first without photo_read is caught');
 check(Kinds::problems(['kind' => 'x', 'name' => 'X', 'source' => 'books', 'photo_read' => true,
     'words' => ['one' => 'x', 'many' => 'xs', 'identifier' => 'ISBN']]) !== [], 'a kind that can\'t be filled in by hand can\'t read photos');
 

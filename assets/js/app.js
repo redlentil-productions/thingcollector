@@ -1099,6 +1099,10 @@
         }
         this.photo.busy = false;
       },
+      /** The collection being added to reads label photos, and this person could set it up. */
+      photoOffered() { var d = this.addToDef(); return !!(d && d.photo_read && this.me.photo && this.me.photo.offered); },
+      /** ... and it works for them right now. */
+      photoReady() { return this.photoOffered() && this.me.photo.available; },
       photoHint() {
         var via = this.me.photo && this.me.photo.via;
         return via === 'credit' ? 'Paid from your photo credit, usually 3–4¢. Check the card before adding.'

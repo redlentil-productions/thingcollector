@@ -480,10 +480,20 @@
       // ---------------------------------------------------------- the item card
       openItem(s) {
         this.detail = Object.assign({}, s, { def: defOf(s.kind), edit: { quantity: s.quantity, location_id: s.location_id ? String(s.location_id) : '', condition: s.condition || '', notes: s.notes || '',
-          title: s.title || '', creator: s.creator || '', year: s.year || '' } });
+          title: s.title || '', creator: s.creator || '', year: s.year || '',
+          details: defOf(s.kind).fields.reduce(function (o, f) { var v = (s.details || {})[f.key]; o[f.key] = v === null || v === undefined ? '' : String(v); return o; }, {}) } });
         this.detailOpen = true;
       },
       closeDetail() { this.detailOpen = false; },
+      /** A card's color swatch ("#af714e"), from its kind's first color field, or ''. */
+      swatchOf(x) {
+        var def = (x && (x.def || defOf(x.kind))) || null, d = (x && x.details) || {};
+        var f = def ? def.fields.find(function (f) { return f.type === 'color'; }) : null;
+        var v = f ? d[f.key] : '';
+        return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : '';
+      },
+      /** Fills a picture box with the swatch when there's no picture. */
+      swatchStyle(x) { var c = !x.image_url && this.swatchOf(x); return c ? 'background-color:' + c : ''; },
       /** The catalog card's facts as label/value rows, in the kind's own words. */
       detailRows(x) {
         var rows = [], d = x.details || {}, def = x.def || defOf(x.kind), w = def.words;
@@ -494,7 +504,7 @@
         def.fields.forEach(function (f) {
           var v = d[f.key];
           if (v === null || v === undefined || v === '') return;
-          rows.push({ label: f.label, value: f.type === 'int' ? Number(v).toLocaleString() : String(v) });
+          rows.push({ label: f.label, value: f.type === 'int' ? Number(v).toLocaleString() : String(v), color: f.type === 'color' ? String(v) : null });
         });
         if (x.barcode) rows.push({ label: 'Barcode', value: x.barcode });
         if (!x.can_edit) {
@@ -516,7 +526,7 @@
           var body = { item_id: d.id, quantity: d.edit.quantity,
             location_id: d.edit.location_id ? parseInt(d.edit.location_id, 10) : null, condition: d.edit.condition, notes: d.edit.notes };
           // Hand-filled cards can be renamed; looked-up ones keep what the lookup said.
-          if (d.def.manual && !d.identifier) { body.title = d.edit.title; body.creator = d.edit.creator; body.year = d.edit.year ? parseInt(d.edit.year, 10) : null; }
+          if (d.def.manual && !d.identifier) { body.title = d.edit.title; body.creator = d.edit.creator; body.year = d.edit.year ? parseInt(d.edit.year, 10) : null; body.details = d.edit.details; }
           await apiPost(col('api/library.php?action=update_item', d.collection_id), body);
           this.detailOpen = false; this.toast('Saved.', 'ok');
           this.afterItemChange();
@@ -1148,8 +1158,9 @@
       /** "Read from the photo: Color ID CMC26-944557 · Sheen Eggshell ..." for a batch row. */
       photoLine(it) {
         var d = it.details || {};
-        var parts = (this.itemDef(it).fields || []).filter(function (f) { return d[f.key] !== undefined && d[f.key] !== ''; })
+        var parts = (this.itemDef(it).fields || []).filter(function (f) { return f.type !== 'color' && d[f.key] !== undefined && d[f.key] !== ''; })
           .map(function (f) { return f.label + ': ' + d[f.key]; });
+        if (this.swatchOf(it)) parts.unshift('Swatch from the paint on the label');
         var cost = it.paid_by === 'credit' ? ' (' + (it.charged ? this.money(it.charged) + ' from your credit' : 'free') + ')' : '';
         return 'Read from the photo' + cost + (parts.length ? ': ' + parts.join(' · ') : '') + '. You can edit it after adding.';
       },

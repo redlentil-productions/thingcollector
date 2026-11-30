@@ -51,6 +51,9 @@ return [
         // 'hint' tells the photo reader what to look for; it isn't shown in the app.
         ['key' => 'color_id', 'label' => 'Color ID', 'card' => true,
          'hint' => 'The color number or ID, complete, e.g. "SW 7029" or "CMC26-944557"'],
+        // Measured from the photo (a dab of the paint on the label), not read: see src/Swatch.php.
+        ['key' => 'swatch', 'label' => 'Swatch', 'type' => 'color',
+         'hint' => 'A dab, stripe or printed chip of the actual paint color on the label or lid'],
         ['key' => 'sheen', 'label' => 'Sheen', 'filter' => true, 'filter_all' => 'All sheens',
          'sort' => 'asc', 'card' => true,
          'hint' => 'The sheen name alone in title case, e.g. "Eggshell" for "EGGSHELL, LOW LUSTER"'],

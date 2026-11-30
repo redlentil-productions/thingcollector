@@ -61,7 +61,7 @@ Each field can have:
 | Key | Meaning |
 |---|---|
 | `key`, `label` | Required. `key` is lower-case letters, digits and `_`. |
-| `type` | `text` (default) or `int`. |
+| `type` | `text` (default), `int`, or `color` (`#rrggbb`, shown as a swatch). With `photo_read`, a color isn't read as text: it's measured from the photo's pixels where the field's `hint` says to look (see `src/Swatch.php`). |
 | `filter`, `filter_all` | Offer a filter menu for this field, with the "all" label. |
 | `sort`, `sort_label` | `asc` or `desc` to offer it as a sort. |
 | `total` | For `int` fields: add it up in the totals bar, with this label (LEGO: pieces). |

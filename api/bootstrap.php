@@ -111,6 +111,7 @@ require_once __DIR__ . '/../src/OpenLibraryClient.php';
 require_once __DIR__ . '/../src/MusicBrainzClient.php';
 require_once __DIR__ . '/../src/Kinds.php';
 require_once __DIR__ . '/../src/LabelReader.php';
+require_once __DIR__ . '/../src/Swatch.php';
 require_once __DIR__ . '/../src/Secrets.php';
 require_once __DIR__ . '/../src/PhotoBilling.php';
 require_once __DIR__ . '/../src/Sources/LookupSource.php';

@@ -353,7 +353,7 @@ $me = tc_me($auth, new Accounts(Database::connection())) + ['view' => $view];
         <div class="grid">
           <template x-for="s in inv.items" :key="s.id">
             <button class="card" @click="openItem(s)">
-              <div class="img"><img x-show="s.image_url" :src="s.image_url" alt="" loading="lazy" @error="$el.style.visibility='hidden'"></div>
+              <div class="img" :style="swatchStyle(s)"><img x-show="s.image_url" :src="s.image_url" alt="" loading="lazy" @error="$el.style.visibility='hidden'"></div>
               <div class="num"><span x-text="s.display_id"></span><span class="q" x-show="s.quantity != 1" x-text="'×' + s.quantity"></span></div>
               <div class="name" x-text="s.title"></div>
               <div class="meta"><span x-text="cardText(s, kd)"></span><span x-show="s.year" x-text="s.year"></span></div>
@@ -429,7 +429,7 @@ $me = tc_me($auth, new Accounts(Database::connection())) + ['view' => $view];
             <div class="grid">
               <template x-for="s in g.items" :key="s.id">
                 <button class="card" :class="{ ro: !s.can_edit }" @click="openItem(s)">
-                  <div class="img"><img x-show="s.image_url" :src="s.image_url" alt="" loading="lazy" @error="$el.style.visibility='hidden'"></div>
+                  <div class="img" :style="swatchStyle(s)"><img x-show="s.image_url" :src="s.image_url" alt="" loading="lazy" @error="$el.style.visibility='hidden'"></div>
                   <div class="num"><span x-text="s.display_id"></span><span class="q" x-show="s.quantity != 1" x-text="'×' + s.quantity"></span></div>
                   <div class="name" x-text="s.title"></div>
                   <div class="meta"><span x-text="cardText(s)"></span><span x-show="s.year" x-text="s.year"></span></div>

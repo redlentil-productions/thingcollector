@@ -118,6 +118,36 @@ final class Kinds
     }
 
     /** Detail fields that can be filtered, sorted or summed, keyed by field key. */
+    /**
+     * A value typed into one of a kind's fields, cleaned for storage: null to clear it.
+     * text: up to 200 characters; int: a whole number; color: "#rrggbb".
+     * @throws InvalidArgumentException with a message for the person
+     */
+    public static function cleanField(array $field, $value)
+    {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return null;
+        }
+        if (!is_scalar($value)) {
+            throw new InvalidArgumentException($field['label'] . ' doesn\'t look right.');
+        }
+        $v = trim(preg_replace('/\s+/u', ' ', (string)$value));
+        switch ($field['type']) {
+            case 'int':
+                if (!preg_match('/^-?\d{1,12}$/', str_replace(',', '', $v))) {
+                    throw new InvalidArgumentException($field['label'] . ' should be a whole number.');
+                }
+                return (int)str_replace(',', '', $v);
+            case 'color':
+                if (!preg_match('/^#?([0-9a-f]{6})$/i', $v, $m)) {
+                    throw new InvalidArgumentException($field['label'] . ' should be a color like #af714e.');
+                }
+                return '#' . strtolower($m[1]);
+            default:
+                return mb_substr($v, 0, 200);
+        }
+    }
+
     public static function fields(string $kind, string $flag = ''): array
     {
         $out = [];
@@ -300,8 +330,11 @@ final class Kinds
             if (empty($f['label'])) {
                 $p[] = "fields[$i].label is required";
             }
-            if (isset($f['type']) && !in_array($f['type'], ['text', 'int'], true)) {
-                $p[] = "fields[$i].type must be text or int";
+            if (isset($f['type']) && !in_array($f['type'], ['text', 'int', 'color'], true)) {
+                $p[] = "fields[$i].type must be text, int or color";
+            }
+            if (($f['type'] ?? 'text') === 'color' && (!empty($f['filter']) || !empty($f['sort']))) {
+                $p[] = "fields[$i]: a color can't be filtered or sorted on";
             }
             if (isset($f['sort']) && !in_array($f['sort'], ['asc', 'desc', null], true)) {
                 $p[] = "fields[$i].sort must be asc, desc or null";

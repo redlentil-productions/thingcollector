@@ -57,7 +57,13 @@ need Apache or LiteSpeed; with the PHP built-in server use `index.php?view=vinyl
 
 Paint collections offer **Read label from photo**: take a picture of the can's label and the
 card fills itself in (color, color ID, sheen, base, tint formula, can size and the label's
-barcode). The photo is read by the Claude API, which costs a few cents a photo. Who pays, in order:
+barcode). When the label has a dab of the mixed paint on it, the card also gets an approximate
+**swatch**: the reader points at the dab and at blank label paper, and the server measures
+those pixels, using the paper to correct for the room's lighting (PHP's GD extension;
+without it there's no swatch). It's for recognizing a can, not for matching paint. Swatches
+and every other field can be corrected on the card.
+
+The photo is read by the Claude API, which costs a few cents a photo. Who pays, in order:
 
 1. **The person's own key.** Anyone can save their own Anthropic API key in *Account*;
    Anthropic bills them directly and the site charges nothing. Needs `TC_SECRET_KEY` (keys are

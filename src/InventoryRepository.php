@@ -538,7 +538,10 @@ final class InventoryRepository
     /** @param array<string,mixed> $fields already validated; keys from a fixed list */
     public function updateItem(int $id, array $fields): bool
     {
-        $allowed = ['quantity', 'location_id', 'condition', 'notes', 'title', 'creator', 'year'];
+        $allowed = ['quantity', 'location_id', 'condition', 'notes', 'title', 'creator', 'year', 'details'];
+        if (array_key_exists('details', $fields)) {
+            $fields['details'] = self::detailsJson($fields['details']);
+        }
         $sets = [];
         $p = [':id' => $id, ':now' => $this->now(), ':c' => $this->cid];
         foreach ($allowed as $f) {

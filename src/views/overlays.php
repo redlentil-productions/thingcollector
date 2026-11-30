@@ -296,12 +296,13 @@
       <template x-if="detail">
         <div>
           <button class="x close" @click="closeDetail()" aria-label="Close">×</button>
-          <div class="cc-top" :class="{ 'has-cover': detail.image_url }">
+          <div class="cc-top" :class="{ 'has-cover': detail.image_url || swatchOf(detail) }">
             <div class="cc-cover" x-show="detail.image_url"><img :src="detail.image_url" alt="" @error="$el.parentNode.style.display='none'"></div>
+            <div class="cc-cover cc-swatch" x-show="!detail.image_url && swatchOf(detail)" :style="swatchStyle(detail)" role="img" :aria-label="'Color swatch ' + swatchOf(detail)"></div>
             <div class="cc-facts">
               <h2 id="card-title" x-text="detail.title"></h2>
               <dl class="cc-fields">
-                <template x-for="r in detailRows(detail)" :key="r.label"><div><dt x-text="r.label"></dt><dd x-text="r.value"></dd></div></template>
+                <template x-for="r in detailRows(detail)" :key="r.label"><div><dt x-text="r.label"></dt><dd><span class="chip" x-show="r.color" :style="'background-color:' + r.color"></span><span x-text="r.value"></span></dd></div></template>
               </dl>
               <p class="links" x-show="detail.identifier && detail.def.links.length">
                 <template x-for="l in detail.def.links" :key="l.label"><a :href="linkUrl(l, detail)" target="_blank" rel="noopener" x-text="l.label"></a></template>
@@ -315,6 +316,21 @@
                 <label class="wide"><span x-text="detail.def.words.title"></span> <input type="text" maxlength="200" x-model="detail.edit.title"></label>
                 <label x-show="detail.def.words.creator"><span x-text="detail.def.words.creator"></span> <input type="text" maxlength="200" x-model="detail.edit.creator"></label>
                 <label>Year <input type="number" :min="detail.def.year_min" max="2100" x-model="detail.edit.year"></label>
+                <template x-for="f in detail.def.fields" :key="f.key">
+                  <label :class="{ wide: f.type === 'color' }"><span x-text="f.label"></span>
+                    <template x-if="f.type === 'color'">
+                      <span class="row color-edit">
+                        <input type="color" x-show="detail.edit.details[f.key]" x-model="detail.edit.details[f.key]" :aria-label="f.label">
+                        <span class="hint" x-show="detail.edit.details[f.key]">Approximate, from the photo. For recognizing the can, not for matching paint.</span>
+                        <button type="button" class="link" x-show="detail.edit.details[f.key]" @click="detail.edit.details[f.key] = ''">Clear</button>
+                        <button type="button" class="btn small" x-show="!detail.edit.details[f.key]" @click="detail.edit.details[f.key] = '#9e9e9e'">Pick a color</button>
+                      </span>
+                    </template>
+                    <template x-if="f.type !== 'color'">
+                      <input :type="f.type === 'int' ? 'number' : 'text'" maxlength="200" x-model="detail.edit.details[f.key]">
+                    </template>
+                  </label>
+                </template>
               </div>
             </template>
             <label>Quantity <input type="number" min="0" max="999" x-model.number="detail.edit.quantity"></label>

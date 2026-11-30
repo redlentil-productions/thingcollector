@@ -43,7 +43,11 @@ $answer = [
     'details' => [
         'color_id' => 'CMC26-944557', 'sheen' => 'Eggshell', 'used_in' => '', 'product' => 'Color Sample Eggshell',
         'base' => 'B3203', 'formula' => 'AXL 0 oz 87/384, BL 0 oz 17/384, FL 0 oz 125/384, KXL 0 oz 105/384', 'size' => 'Sample',
+        'swatch' => '#ffffff', // not asked for: a color is measured, never taken from the answer
     ],
+    // Where the dab and blank paper are in tests/photo_test.php's generated label.
+    'swatch' => ['found' => true, 'x0' => 8, 'y0' => 8, 'x1' => 52, 'y1' => 52],
+    'paper' => ['found' => true, 'x0' => 70, 'y0' => 10, 'x1' => 110, 'y1' => 50],
 ];
 echo json_encode([
     'id' => 'msg_test', 'type' => 'message', 'role' => 'assistant', 'model' => $body['model'] ?? '',

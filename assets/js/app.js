@@ -62,6 +62,27 @@
     } catch (e) { throw new ApiError('Can’t reach the server. Check your connection.', 0); }
     return parse(res);
   }
+  /**
+   * A photo as a JPEG data URL, at most 1568 px on its long edge: enough to read a label,
+   * and small enough to upload quickly from a phone. (The model works at about that size.)
+   */
+  async function shrinkPhoto(file) {
+    var MAX = 1568, img;
+    try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch (e) {
+      img = await new Promise(function (ok, fail) {
+        var el = new Image(), url = URL.createObjectURL(file);
+        el.onload = function () { URL.revokeObjectURL(url); ok(el); };
+        el.onerror = function () { URL.revokeObjectURL(url); fail(new Error('That file isn’t a photo this browser can open.')); };
+        el.src = url;
+      });
+    }
+    var w = img.width, h = img.height, s = Math.min(1, MAX / Math.max(w, h));
+    var canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * s); canvas.height = Math.round(h * s);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  }
   /** "api/x.php?action=y" plus a collection, for calls about one collection. */
   function col(url, cid) { return url + (url.indexOf('?') < 0 ? '?' : '&') + 'collection_id=' + encodeURIComponent(cid); }
 
@@ -142,6 +163,7 @@
       manual: { title: '', creator: '', year: '' },
       albumSearch: { q: '', loading: false, done: false, albums: [] },
       importOpen: false,
+      photo: { busy: false }, // a label photo being read
       importText: '',
       committing: false,
       camera: { on: false, error: '', label: '', count: 0, mirrored: false, flash: false },
@@ -1037,6 +1059,32 @@
           self.manual = { title: '', creator: '', year: '' };
           self.showBatch();
         }).catch(function (e) { self.toast(e.message, 'error'); });
+      },
+      /** A photo of a label, shrunk on the phone, read on the server into a staged card. */
+      async readPhoto(ev) {
+        var input = ev.target, file = input.files && input.files[0], c = this.addToCol(), self = this;
+        input.value = '';
+        if (!file || !c || this.photo.busy) return;
+        this.photo.busy = true;
+        try {
+          var image = await shrinkPhoto(file);
+          var sid = await this.sessionFor(c.id);
+          var d = await apiPost(col('api/session.php?action=add_photo', c.id), { session_id: sid, image: image });
+          var row = this.fromServer(d, c.id);
+          var at = this.queue.findIndex(function (q) { return q.item_id === d.item_id; });
+          if (at >= 0) { row.clientId = this.queue[at].clientId; this.queue.splice(at, 1, row); } else { this.queue.unshift(row); }
+          if (row.status === 'not_found') { row.fixName = ''; }
+          this.showBatch();
+          if (d.merged) this.toast('Filled in the label you scanned.');
+        } catch (e) { self.toast(e.message || 'Couldn’t read that photo.', 'error'); }
+        this.photo.busy = false;
+      },
+      /** "Read from the photo: Color ID CMC26-944557 · Sheen Eggshell ..." for a batch row. */
+      photoLine(it) {
+        var d = it.details || {};
+        var parts = (this.itemDef(it).fields || []).filter(function (f) { return d[f.key] !== undefined && d[f.key] !== ''; })
+          .map(function (f) { return f.label + ': ' + d[f.key]; });
+        return 'Read from the photo' + (parts.length ? ': ' + parts.join(' · ') : '') + '. You can edit it after adding.';
       },
       statusLabel(it) {
         if (it.status === 'choose') return 'Which collection?';

@@ -157,6 +157,8 @@ final class Kinds
             'conditions' => $conditions,
             'links' => $def['links'],
             'scan_codes' => $def['scan_codes'],
+            // Only offered once the site has an API key for the photo reader (see LabelReader).
+            'photo_read' => $def['photo_read'] && defined('TC_ANTHROPIC_KEY') && is_string(TC_ANTHROPIC_KEY) && TC_ANTHROPIC_KEY !== '',
         ];
     }
 
@@ -239,6 +241,9 @@ final class Kinds
             'conditions' => $def['conditions'] ?? ['' => '—'],
             'links' => $def['links'] ?? [],
             'scan_codes' => array_values(array_intersect(self::SCAN_CODES, (array)($def['scan_codes'] ?? []))),
+            'photo_read' => !empty($def['photo_read']) && !empty($def['manual']),
+            'photo_hint' => isset($def['photo_hint']) ? (string)$def['photo_hint'] : null,
+            'photo_hints' => array_intersect_key((array)($def['photo_hints'] ?? []), ['title' => 1, 'creator' => 1, 'year' => 1]),
         ];
     }
 
@@ -308,6 +313,9 @@ final class Kinds
             if (!in_array($sc, self::SCAN_CODES, true)) {
                 $p[] = 'scan_codes: "' . $sc . '" must be one of ' . implode(', ', self::SCAN_CODES);
             }
+        }
+        if (!empty($def['photo_read']) && empty($def['manual'])) {
+            $p[] = 'photo_read fills in cards by hand, so it needs manual => true';
         }
         if (!empty($def['scan_codes']) && !empty($def['source'])) {
             $p[] = 'scan_codes is only for kinds without a source (the code is kept, not looked up)';

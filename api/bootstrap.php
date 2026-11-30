@@ -72,6 +72,22 @@ if (!defined('TC_LOOKUPS_PER_MINUTE')) {
 if (!defined('TC_LOOKUPS_PER_DAY')) {
     define('TC_LOOKUPS_PER_DAY', 1000);
 }
+// Photo reading (LabelReader): off until a key is set.
+if (!defined('TC_ANTHROPIC_KEY')) {
+    define('TC_ANTHROPIC_KEY', '');
+}
+if (!defined('TC_ANTHROPIC_BASE')) {
+    define('TC_ANTHROPIC_BASE', 'https://api.anthropic.com/v1');
+}
+if (!defined('TC_PHOTO_MODEL')) {
+    define('TC_PHOTO_MODEL', 'claude-opus-5-5');
+}
+if (!defined('TC_PHOTO_TIMEOUT')) {
+    define('TC_PHOTO_TIMEOUT', 60);
+}
+if (!defined('TC_PHOTO_READS_PER_DAY')) {
+    define('TC_PHOTO_READS_PER_DAY', 50);
+}
 require_once __DIR__ . '/../src/Database.php';
 require_once __DIR__ . '/../src/Capture.php';
 require_once __DIR__ . '/../src/HttpClient.php';
@@ -82,6 +98,7 @@ require_once __DIR__ . '/../src/Isbn.php';
 require_once __DIR__ . '/../src/OpenLibraryClient.php';
 require_once __DIR__ . '/../src/MusicBrainzClient.php';
 require_once __DIR__ . '/../src/Kinds.php';
+require_once __DIR__ . '/../src/LabelReader.php';
 require_once __DIR__ . '/../src/Sources/LookupSource.php';
 require_once __DIR__ . '/../src/Sources/LegoSource.php';
 require_once __DIR__ . '/../src/Sources/NoSource.php';

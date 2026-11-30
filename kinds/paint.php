@@ -13,6 +13,17 @@ return [
     'manual' => true,
     'scan_codes' => ['code_128', 'code_39'], // store-printed tint labels
 
+    // "Read label from photo" (needs TC_ANTHROPIC_KEY; see src/LabelReader.php).
+    'photo_read' => true,
+    'photo_hint' => 'Usually the label on the lid or side of a paint can: either a store tint label '
+        . '(base, product, sheen, color, colorant formula, barcode) or the maker\'s printed label.',
+    'photo_hints' => [
+        'title' => 'The color\'s name, e.g. "Agreeable Gray". A store color match may have no real name: '
+            . 'then use its color line as printed, e.g. "Custom Color Match 2"',
+        'creator' => 'The paint brand, or the store if no brand is shown',
+        'year' => 'Only a year the label shows as the date it was mixed or bought',
+    ],
+
     'words' => [
         'one' => 'paint',
         'many' => 'paints',
@@ -37,15 +48,22 @@ return [
     ],
 
     'fields' => [
-        ['key' => 'color_id', 'label' => 'Color ID', 'card' => true],
+        // 'hint' tells the photo reader what to look for; it isn't shown in the app.
+        ['key' => 'color_id', 'label' => 'Color ID', 'card' => true,
+         'hint' => 'The color number or ID, complete, e.g. "SW 7029" or "CMC26-944557"'],
         ['key' => 'sheen', 'label' => 'Sheen', 'filter' => true, 'filter_all' => 'All sheens',
-         'sort' => 'asc', 'card' => true],
+         'sort' => 'asc', 'card' => true,
+         'hint' => 'The sheen name alone in title case, e.g. "Eggshell" for "EGGSHELL, LOW LUSTER"'],
         ['key' => 'used_in', 'label' => 'Used in', 'filter' => true, 'filter_all' => 'All rooms',
-         'sort' => 'asc', 'sort_label' => 'Room', 'card' => true],
-        ['key' => 'product', 'label' => 'Product line'],
-        ['key' => 'base', 'label' => 'Base'],
-        ['key' => 'formula', 'label' => 'Tint formula'],
-        ['key' => 'size', 'label' => 'Can size', 'filter' => true, 'filter_all' => 'All sizes'],
+         'sort' => 'asc', 'sort_label' => 'Room', 'card' => true,
+         'hint' => 'A room or surface, only if written on the can, e.g. "Kitchen walls"'],
+        ['key' => 'product', 'label' => 'Product line',
+         'hint' => 'The paint product as printed, e.g. "Color Sample Eggshell"'],
+        ['key' => 'base', 'label' => 'Base', 'hint' => 'The base number or name, e.g. "B3203" or "Deep base"'],
+        ['key' => 'formula', 'label' => 'Tint formula',
+         'hint' => 'Each colorant with its amounts, in the label\'s units, e.g. "AXL 0 oz 87/384, BL 0 oz 17/384"'],
+        ['key' => 'size', 'label' => 'Can size', 'filter' => true, 'filter_all' => 'All sizes',
+         'hint' => 'e.g. "Sample", "Quart", "1 gallon"; a product named as a color sample is "Sample"'],
     ],
     'sorts' => ['recent', 'name', 'used_in', 'sheen', 'year'],
 

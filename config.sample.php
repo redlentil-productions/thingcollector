@@ -49,6 +49,16 @@ define('TC_GOOGLE_CERTS_URL', 'https://www.googleapis.com/oauth2/v1/certs');
 // If you buy a DEV plan, put the key here and the client switches to /v1/.
 define('TC_UPCITEMDB_KEY', '');
 
+// ---- Reading labels from photos (optional) --------------------------------
+// Fills in paint cards from a photo of the can's label, using the Claude API.
+// console.anthropic.com -> API keys. Leave '' to turn photo reading off.
+// Each photo is one paid request (a few cents); TC_PHOTO_READS_PER_DAY caps them per person.
+define('TC_ANTHROPIC_KEY', '');
+define('TC_PHOTO_MODEL', 'claude-opus-5-5');
+define('TC_PHOTO_READS_PER_DAY', 50);       // 0 = no cap
+define('TC_PHOTO_TIMEOUT', 60);             // seconds; reading a photo takes longer than a lookup
+define('TC_ANTHROPIC_BASE', 'https://api.anthropic.com/v1');
+
 // ---- Paths ---------------------------------------------------------------
 // __DIR__ is the folder this settings file is in. As config.php that's the app's own
 // data/ folder; as thingcollector.config.php above the app, the database lives in a

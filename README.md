@@ -53,6 +53,20 @@ only collections of that kind, with *New collection* set to it. Handy as a bookm
 home-screen icon for one collection. The root `.htaccess` maps these addresses, so they
 need Apache or LiteSpeed; with the PHP built-in server use `index.php?view=vinyl`.
 
+## Reading labels from photos
+
+Paint collections offer **Read label from photo**: take a picture of the can's label and the
+card fills itself in (color, color ID, sheen, base, tint formula, can size and the label's
+barcode). The photo is read by the Claude API, so this needs an API key and costs a few
+cents a photo:
+
+- Put a key from console.anthropic.com in `TC_ANTHROPIC_KEY`. Without one the button isn't shown.
+- `TC_PHOTO_READS_PER_DAY` (50 unless set) caps photos per person per day; 0 = no cap.
+- `TC_PHOTO_MODEL` picks the model (default `claude-opus-5-5`).
+
+The phone shrinks each photo to about 1.5 megapixels before sending it. The app keeps only the
+fields read from it, not the photo. Other kinds can opt in with `photo_read` (see `kinds/README.md`).
+
 ## Opening it to anyone
 
 By default only the addresses in `TC_ALLOWED_EMAILS` (and people they share a collection
@@ -92,6 +106,7 @@ database to also upgrade a copy of that one; the original is only read.
 `php tests/kinds_test.php` checks every kind definition in `kinds/`.
 `php tests/isbn_test.php` checks ISBN handling.
 `php tests/music_test.php` checks how CDs are read and chosen, from saved MusicBrainz answers.
+`php tests/photo_test.php` checks label reading against a local stand-in for the Claude API.
 
 ## Layout
 

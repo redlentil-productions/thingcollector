@@ -34,7 +34,7 @@ $host = htmlspecialchars((string)($_SERVER['HTTP_HOST'] ?? 'this site'), ENT_QUO
       <li><b>Your Google account basics</b>: your email address, name, profile picture link and Google’s account number for you. Nothing else is asked of Google, and the app never sees your Google password.</li>
       <li><b>What you put in</b>: your collections, everything in their inventories (including notes, condition and quantity), your locations, and who you share each collection and location with.</li>
       <li><b>Sign-ins</b>: one cookie keeps you signed in. The server stores only a scrambled (hashed) copy of it, with your browser’s name and when it was last used. Signing out deletes it.</li>
-      <li><b>Lookup counts</b>: how many outside lookups you made today, so one person can’t use up the free services everyone shares. These counts are thrown away after two days.</li>
+      <li><b>Lookup counts</b>: how many outside lookups and label photos you made today, so one person can’t use up the free services everyone shares. These counts are thrown away after two days.</li>
     </ul>
     <p>There are no ads, no analytics and no tracking cookies, and nothing is sold or shared for marketing.</p>
 
@@ -42,6 +42,7 @@ $host = htmlspecialchars((string)($_SERVER['HTTP_HOST'] ?? 'this site'), ENT_QUO
     <ul>
       <li><b>People you share a collection with</b> see that collection and its inventory, and can add to it. They see your email address in its sharing list.</li>
       <li><b>Lookup services</b>: when you scan or type something, the barcode, ISBN or set number is sent to Rebrickable (LEGO), UPCitemdb (other barcodes), Open Library (books) or MusicBrainz (CDs). Who you are isn’t sent. Answers are saved and reused for everyone, so a second scan of the same thing goes nowhere.</li>
+      <li><b>Label photos</b>: if this site has photo reading turned on and you use “Read label from photo”, the photo is sent to Anthropic’s Claude API to read the label. Who you are isn’t sent, and the app doesn’t keep the photo, only the fields read from it. Anthropic’s own terms cover how long it keeps what it receives.</li>
       <li><b>Pictures, fonts and scripts</b> load in your browser from those services and their image hosts (such as the Cover Art Archive and Open Library covers), Google Fonts, cdnjs and jsDelivr. Like any website, they see your IP address when your browser fetches from them.</li>
       <li><b>Google</b> sees that you signed in here.</li>
       <li><b>The web host</b> (Hostinger) runs the server and keeps its usual access logs and backups.</li>

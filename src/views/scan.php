@@ -18,10 +18,16 @@
             </div>
             <div class="flash" x-show="camera.flash" x-transition.opacity.duration.300ms></div>
           </div>
-          <div class="cam-controls" x-show="camera.on">
-            <button class="btn small" @click="stopCamera()">Stop camera</button>
-            <button class="btn small" x-show="camera.count > 1" @click="nextCamera()">Switch camera</button>
+          <div class="cam-controls" x-show="camera.on || photoReady()">
+            <button class="btn small" x-show="camera.on" @click="stopCamera()">Stop camera</button>
+            <button class="btn small" x-show="camera.on && camera.count > 1" @click="nextCamera()">Switch camera</button>
+            <label class="btn small file photo-read" x-show="photoReady()" :class="{ busy: photo.busy }" :aria-busy="photo.busy ? 'true' : 'false'" :title="photoHint()">
+              <span x-text="photo.busy ? 'Reading the label…' : 'Read label from photo'"></span>
+              <input type="file" accept="image/*" capture="environment" @change="readPhoto($event)" :disabled="photo.busy">
+            </label>
           </div>
+          <p class="hint photo-why" x-show="photoOffered() && !me.photo.available"><span x-text="me.photo ? me.photo.reason : ''"></span>
+            <button type="button" class="link" @click="toggleScan(); go('account')">Go to Account</button></p>
           <div class="targets">
             <div class="pfx"><span aria-hidden="true">Put in:</span>
               <select aria-label="Put in" :value="putIn" @change="setPutIn($event.target.value)">
@@ -61,15 +67,6 @@
             <input type="number" x-model="manual.year" min="1000" max="2100" placeholder="Year" aria-label="Year" class="year">
             <button class="btn" :disabled="!manual.title.trim()">Add</button>
           </form>
-          <div class="row photo-read" x-show="addToDef() && addToDef().photo_read && me.photo && me.photo.offered">
-            <label class="btn small file" x-show="me.photo && me.photo.available" :class="{ busy: photo.busy }" :aria-busy="photo.busy ? 'true' : 'false'">
-              <span x-text="photo.busy ? 'Reading the label…' : 'Read label from photo'"></span>
-              <input type="file" accept="image/*" capture="environment" @change="readPhoto($event)" :disabled="photo.busy">
-            </label>
-            <span class="hint" x-show="me.photo && me.photo.available" x-text="photoHint()"></span>
-            <span class="hint" x-show="me.photo && !me.photo.available"><span x-text="me.photo ? me.photo.reason : ''"></span>
-              <button type="button" class="link" @click="toggleScan(); go('account')">Go to Account</button></span>
-          </div>
           <details class="import" x-show="addToDef() && addToDef().words.import" :open="importOpen" @toggle="importOpen = $event.target.open">
             <summary x-text="addToDef() ? addToDef().words.import : ''"></summary>
             <p class="hint" x-text="addToDef() ? addToDef().words.import_hint : ''"></p>

@@ -85,6 +85,30 @@ or set `TC_MODEL_PRICES`, when Anthropic's prices change. `TC_PHOTO_MODEL` picks
 The phone shrinks each photo to about 1.5 megapixels before sending it. The app keeps only the
 fields read from it, not the photo. Other kinds can opt in with `photo_read` (see `kinds/README.md`).
 
+### Identifying things from photos
+
+*Anything else* collections (the ones people name themselves: guitars, cameras, watches...) offer
+**Identify from photos** instead: up to four photos of one thing, read together. The card gets a
+name, maker and year, and what the photos show goes in its notes, one fact per line (for a guitar:
+finish, pickups, serial number, country of manufacture). The reader may recognize a model from its
+design when the name isn't printed; the batch row then says it's a likely match or a guess, so
+people check before adding. A close-up of a label, model plate or serial number helps most. It
+costs about as much per photo as reading a label, so four photos cost roughly four times one.
+
+### What can't be collected
+
+Thing Collector is for a general audience, so every photo read (label or identify) is checked in
+the same request, at no extra cost, against `LabelReader::BLOCKED`: weapons (including realistic
+replicas), nudity and sexual content, drugs and paraphernalia, hate symbols, graphic violence and
+human remains, ivory and other protected-animal parts, photos of people rather than things, and
+personal documents (IDs, bank cards). The collection's name is judged with the photos.
+
+A blocked photo isn't read, isn't charged, and nothing from it is kept. It's noted in the
+person's photo history ("Blocked (weapons)") and in the PHP error log with their user id. After
+`TC_PHOTO_BLOCKS_PER_DAY` blocked photos (3 unless set) photo reading pauses for them until the
+next day (UTC), whoever's key would pay. The checker can be wrong both ways: it's a filter on photo
+reading, not a review of what people type by hand.
+
 ## Opening it to anyone
 
 By default only the addresses in `TC_ALLOWED_EMAILS` (and people they share a collection

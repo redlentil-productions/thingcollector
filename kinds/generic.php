@@ -11,6 +11,18 @@ return [
     'manual' => true,
     'named' => true, // "Anything else" says nothing, so these collections get their own name
 
+    // "Identify from photos" (needs TC_ANTHROPIC_KEY; see src/LabelReader.php): up to four
+    // photos of the thing itself, from different sides. What it shows goes in the card's notes.
+    'photo_read' => true,
+    'photo_identify' => true,
+    'photo_hint' => 'Anything a person might collect: instruments, cameras, watches, toys, pottery, coins and so on. '
+        . 'A close-up of a maker\'s label, model plate or serial number is often among the photos.',
+    'photo_hints' => [
+        'title' => 'What it is, as specifically as you can tell, e.g. "Gibson Les Paul Standard" or "Canon AE-1 Program"',
+        'creator' => 'The maker or brand',
+        'year' => 'The year it was made, only if printed or decodable from a serial number you can read',
+    ],
+
     'words' => [
         'one' => 'thing',
         'many' => 'things',

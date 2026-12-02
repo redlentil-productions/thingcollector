@@ -1,7 +1,7 @@
 <?php
 
 /** Thrown when an outside API fails in a way that should be retried, never cached. */
-final class UpstreamException extends RuntimeException
+class UpstreamException extends RuntimeException
 {
 }
 

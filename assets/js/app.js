@@ -1075,16 +1075,26 @@
           self.showBatch();
         }).catch(function (e) { self.toast(e.message, 'error'); });
       },
-      /** A photo of a label, shrunk on the phone, read on the server into a staged card. */
+      /**
+       * A photo of a label, shrunk on the phone, read on the server into a staged card. Kinds that
+       * identify the thing itself (Anything else) take up to photo_max photos of one thing.
+       */
       async readPhoto(ev) {
-        var input = ev.target, file = input.files && input.files[0], c = this.addToCol(), self = this;
+        var input = ev.target, files = Array.prototype.slice.call(input.files || []), c = this.addToCol(), self = this;
         input.value = '';
-        if (!file || !c || this.photo.busy) return;
+        if (!files.length || !c || this.photo.busy) return;
+        var max = this.photoMax();
+        if (files.length > max) {
+          this.toast(max === 1 ? 'Choose one photo of the label.' : 'Choose up to ' + max + ' photos of one thing. The first ' + max + ' are used.', max === 1 ? 'error' : undefined);
+          if (max === 1) return;
+          files = files.slice(0, max);
+        }
         this.photo.busy = true;
         try {
-          var image = await shrinkPhoto(file);
+          var images = [];
+          for (var i = 0; i < files.length; i++) images.push(await shrinkPhoto(files[i]));
           var sid = await this.sessionFor(c.id);
-          var d = await apiPost(col('api/session.php?action=add_photo', c.id), { session_id: sid, image: image });
+          var d = await apiPost(col('api/session.php?action=add_photo', c.id), { session_id: sid, images: images });
           var row = this.fromServer(d, c.id);
           row.charged = d.charged_micros; row.paid_by = d.paid_by;
           if (d.photo) this.me.photo = d.photo;
@@ -1099,6 +1109,13 @@
         }
         this.photo.busy = false;
       },
+      /** The photo button's words: "Read label from photo", or "Identify from photos" (kinds/*.php words). */
+      photoAction() {
+        var w = (this.addToDef() || {}).words || {};
+        return this.photo.busy ? (w.photo_busy || 'Reading the label…') : (w.photo_action || 'Read label from photo');
+      },
+      /** How many photos of one thing the collection being added to reads at once. */
+      photoMax() { var d = this.addToDef(); return (d && d.photo_max) || 1; },
       /** The collection being added to reads label photos, and this person could set it up. */
       photoOffered() { var d = this.addToDef(); return !!(d && d.photo_read && this.me.photo && this.me.photo.offered); },
       /** ... and it works for them right now. */
@@ -1109,6 +1126,7 @@
         var via = this.me.photo && this.me.photo.via;
         return via === 'credit' ? 'Paid from your photo credit, usually 3–4¢. Check the card before adding.'
           : via === 'own_key' ? 'Uses your own API key. Check the card before adding.'
+          : this.photoMax() > 1 ? 'Up to ' + this.photoMax() + ' photos of one thing: the whole thing, plus any label or serial number. Check the card before adding.'
           : 'Fills in a card from the label. Check it before adding.';
       },
       // ---------------------------------------------------------- photo credit and keys
@@ -1167,8 +1185,11 @@
         var parts = (this.itemDef(it).fields || []).filter(function (f) { return f.type !== 'color' && d[f.key] !== undefined && d[f.key] !== ''; })
           .map(function (f) { return f.label + ': ' + d[f.key]; });
         if (this.swatchOf(it)) parts.unshift('Swatch from the paint on the label');
+        if (d._notes) parts = parts.concat(String(d._notes).split('\n'));
         var cost = it.paid_by === 'credit' ? ' (' + (it.charged ? this.money(it.charged) + ' from your credit' : 'free') + ')' : '';
-        return 'Read from the photo' + cost + (parts.length ? ': ' + parts.join(' · ') : '') + '. You can edit it after adding.';
+        var sure = { likely: ' Probably right, from its design.', guess: ' A guess from its design: check it.' }[d._confidence] || '';
+        return (d._notes !== undefined || d._confidence ? 'From the photos' : 'Read from the photo') + cost
+          + (parts.length ? ': ' + parts.join(' · ') : '') + '.' + sure + ' You can edit it after adding.';
       },
       statusLabel(it) {
         if (it.status === 'choose') return 'Which collection?';

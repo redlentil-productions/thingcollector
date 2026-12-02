@@ -62,6 +62,10 @@ define('TC_ANTHROPIC_KEY', '');
 define('TC_PHOTO_BILLING', false);
 define('TC_PHOTO_MARKUP', 0.40);            // 0.40 = API cost + 40%
 define('TC_PHOTO_READS_PER_DAY', 50);       // free reads on the site's key; 0 = no cap
+// Photos showing what the site doesn't catalog (weapons, sexual content ...; see
+// LabelReader::BLOCKED) aren't read. After this many in a day, whatever key pays, that
+// person's photo reading pauses until tomorrow. 0 = never pause.
+define('TC_PHOTO_BLOCKS_PER_DAY', 3);
 // Encrypts the API keys people save in Account. Without it they can't save one.
 // Make one with:  php -r 'echo bin2hex(random_bytes(32)), "\n";'
 // Keep it secret, and don't change it: saved keys can't be read with a different one.

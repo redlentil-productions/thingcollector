@@ -58,7 +58,7 @@ try {
             $zip->addFromString('README.txt', "Everything Thing Collector holds for " . $user['email'] . ", exported " . $summary['exported_at'] . ".\n\n"
                 . "collections/  one spreadsheet (CSV) per collection you own or that is shared with you\n"
                 . "locations.csv  your locations\n"
-                . "photo-credit.csv  label photos you read, what each cost, and credit added (your API key, if saved, is not included)\n"
+                . "photo-credit.csv  photos you read, what each cost, and credit added (your API key, if saved, is not included)\n"
                 . "account.json  your account, and who each of your collections is shared with\n"
                 . "(locations.csv says which place each one is inside, and who each place is shared with.)\n");
             $zip->close();

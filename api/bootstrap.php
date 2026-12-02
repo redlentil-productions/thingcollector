@@ -88,6 +88,9 @@ if (!defined('TC_PHOTO_TIMEOUT')) {
 if (!defined('TC_PHOTO_READS_PER_DAY')) {
     define('TC_PHOTO_READS_PER_DAY', 50);
 }
+if (!defined('TC_PHOTO_BLOCKS_PER_DAY')) {
+    define('TC_PHOTO_BLOCKS_PER_DAY', 3); // blocked photos before photo reading pauses for the day
+}
 if (!defined('TC_PHOTO_BILLING')) {
     define('TC_PHOTO_BILLING', false); // false: the site's key is free to everyone, capped per day
 }

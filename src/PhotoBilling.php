@@ -137,11 +137,15 @@ final class PhotoBilling
         return (int)ceil($apiMicros * (1 + self::markup()));
     }
 
-    /** The most one photo can cost on credit: held before reading, so a balance can't run out mid-read. */
-    public static function reserve(): int
+    /**
+     * The most one read can cost on credit: held before reading, so a balance can't run out mid-read.
+     * One label photo by default; identifying sends up to Kinds::PHOTO_MAX photos and has a longer answer.
+     */
+    public static function reserve(int $photos = 1, bool $identify = false): int
     {
         list($in, $out) = self::price(self::model());
-        return self::withMarkup((int)ceil(self::INPUT_ESTIMATE * $in + LabelReader::MAX_TOKENS * $out));
+        $maxOut = $identify ? LabelReader::MAX_TOKENS_IDENTIFY : LabelReader::MAX_TOKENS;
+        return self::withMarkup((int)ceil(self::INPUT_ESTIMATE * max(1, $photos) * $in + $maxOut * $out));
     }
 
     // ------------------------------------------------------------ the person's key
@@ -228,6 +232,7 @@ final class PhotoBilling
     public function availability(): array
     {
         try {
+            LookupLimits::checkBlocked($this->db, $this->userId, time()); // paused after blocked photos
             $p = $this->payer();
             $out = ['available' => true, 'via' => $p['mode'], 'reason' => null];
         } catch (UpstreamException $e) {
@@ -244,9 +249,9 @@ final class PhotoBilling
      * same moment can't overspend.
      * @throws UpstreamException
      */
-    public function hold(string $mode, ?int $collectionId): int
+    public function hold(string $mode, ?int $collectionId, int $photos = 1, bool $identify = false): int
     {
-        $amount = $mode === 'credit' ? -self::reserve() : 0;
+        $amount = $mode === 'credit' ? -self::reserve($photos, $identify) : 0;
         $this->db->exec('BEGIN IMMEDIATE');
         try {
             if ($mode === 'credit' && $this->balance() + $amount < 0) {
@@ -265,12 +270,12 @@ final class PhotoBilling
     }
 
     /**
-     * Finish a photo. $usage is what LabelReader saw (null if the API never answered, which
+     * Finish a photo. $note replaces the usual one (a blocked photo says why). $usage is what LabelReader saw (null if the API never answered, which
      * the API doesn't bill: the row is dropped). Only a readable photo paid from credit is
      * charged; anything else costs the person nothing.
      * @return int what the person was charged, in micro-dollars
      */
-    public function settle(int $holdId, $usage, bool $readable): int
+    public function settle(int $holdId, $usage, bool $readable, ?string $note = null): int
     {
         if ($usage === null) {
             $this->db->prepare("DELETE FROM credit_ledger WHERE id = :id AND user_id = :u AND status = 'hold'")
@@ -288,7 +293,7 @@ final class PhotoBilling
             ->execute([
                 ':a' => -$charge, ':c' => $cost, ':m' => (string)($usage['model'] ?? self::model()),
                 ':i' => (int)($u['input_tokens'] ?? 0), ':o' => (int)($u['output_tokens'] ?? 0),
-                ':n' => $readable ? null : 'Couldn\'t be read: not charged', ':id' => $holdId, ':u' => $this->userId,
+                ':n' => $note ?? ($readable ? null : 'Couldn\'t be read: not charged'), ':id' => $holdId, ':u' => $this->userId,
             ]);
         return $charge;
     }

@@ -18,8 +18,8 @@
               <template x-if="photoFirst()">
                 <div class="photo-first">
                   <label class="btn primary file" :class="{ busy: photo.busy }" :aria-busy="photo.busy ? 'true' : 'false'" :title="photoHint()">
-                    <span x-text="photo.busy ? 'Reading the label…' : 'Read label from photo'"></span>
-                    <input type="file" accept="image/*" capture="environment" @change="readPhoto($event)" :disabled="photo.busy">
+                    <span x-text="photoAction()"></span>
+                    <input type="file" accept="image/*" :capture="photoMax() > 1 ? null : 'environment'" :multiple="photoMax() > 1" @change="readPhoto($event)" :disabled="photo.busy">
                   </label>
                   <button type="button" class="link barcode-instead" @click="startCamera()">Scan a barcode instead</button>
                 </div>
@@ -32,8 +32,8 @@
             <button class="btn small" x-show="camera.on" @click="stopCamera()">Stop camera</button>
             <button class="btn small" x-show="camera.on && camera.count > 1" @click="nextCamera()">Switch camera</button>
             <label class="btn small file photo-read" x-show="photoReady()" :class="{ busy: photo.busy }" :aria-busy="photo.busy ? 'true' : 'false'" :title="photoHint()">
-              <span x-text="photo.busy ? 'Reading the label…' : 'Read label from photo'"></span>
-              <input type="file" accept="image/*" capture="environment" @change="readPhoto($event)" :disabled="photo.busy">
+              <span x-text="photoAction()"></span>
+              <input type="file" accept="image/*" :capture="photoMax() > 1 ? null : 'environment'" :multiple="photoMax() > 1" @change="readPhoto($event)" :disabled="photo.busy">
             </label>
           </div>
           <p class="hint photo-why" x-show="photoOffered() && !me.photo.available"><span x-text="me.photo ? me.photo.reason : ''"></span>

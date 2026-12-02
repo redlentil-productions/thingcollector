@@ -75,6 +75,34 @@ final class LookupLimits
             ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1")->execute([':k' => $key, ':e' => $now + 2 * 86400]);
     }
 
+    /**
+     * Refuse photo reading for someone who has sent TC_PHOTO_BLOCKS_PER_DAY blocked photos
+     * today (UTC), whoever's key would pay. Checked before a photo is sent anywhere.
+     * @throws UpstreamException
+     */
+    public static function checkBlocked(PDO $db, int $userId, int $now): void
+    {
+        $cap = defined('TC_PHOTO_BLOCKS_PER_DAY') ? (int)TC_PHOTO_BLOCKS_PER_DAY : 3;
+        if ($cap > 0 && self::blockedToday($db, $userId, $now) >= $cap) {
+            throw new UpstreamException('Photo reading is paused for today: several of your photos showed things Thing Collector doesn\'t catalog. Add things by hand, or try again tomorrow.');
+        }
+    }
+
+    /** Count a blocked photo (LabelReader found it showed something the site doesn't allow). */
+    public static function noteBlocked(PDO $db, int $userId, int $now): void
+    {
+        $db->prepare("INSERT INTO kv_cache (key, value, expires_at) VALUES (:k, '1', :e)
+            ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1")
+            ->execute([':k' => 'photoblocks:' . $userId . ':d:' . gmdate('Y-m-d', $now), ':e' => $now + 2 * 86400]);
+    }
+
+    public static function blockedToday(PDO $db, int $userId, int $now): int
+    {
+        $st = $db->prepare('SELECT CAST(value AS INTEGER) FROM kv_cache WHERE key = :k');
+        $st->execute([':k' => 'photoblocks:' . $userId . ':d:' . gmdate('Y-m-d', $now)]);
+        return (int)$st->fetchColumn();
+    }
+
     /** Lookups counted today (UTC) for this person. */
     public static function usedToday(PDO $db, int $userId, int $now): int
     {
@@ -86,6 +114,9 @@ final class LookupLimits
     /** Forget someone's counts (their account is being deleted). */
     public static function forget(PDO $db, int $userId): void
     {
-        $db->prepare("DELETE FROM kv_cache WHERE key LIKE :p")->execute([':p' => 'lookups:' . $userId . ':%']);
+        $st = $db->prepare("DELETE FROM kv_cache WHERE key LIKE :p");
+        foreach (['lookups', 'photos', 'photoblocks'] as $prefix) {
+            $st->execute([':p' => $prefix . ':' . $userId . ':%']);
+        }
     }
 }

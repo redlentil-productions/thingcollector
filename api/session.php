@@ -210,6 +210,7 @@ try {
         case 'add_photo':
             // A photo of a label (paint can lid ...), read by LabelReader into a staged card.
             // If the label's barcode was scanned into this batch already, that card is filled in.
+            // photo_identify kinds (Anything else) send up to Kinds::PHOTO_MAX photos of the thing itself.
             tc_require_method('POST');
             $in = tc_body();
             $sid = tc_id($in['session_id'] ?? null);
@@ -223,6 +224,7 @@ try {
             $db = Database::connection();
             $bill = new PhotoBilling($db, (int)$ctx['user_id'], (string)$ctx['email']);
             try {
+                LookupLimits::checkBlocked($db, (int)$ctx['user_id'], time());
                 $payer = $bill->payer();
             } catch (UpstreamException $e) {
                 tc_fail($e->getMessage(), 402, null, ['photo' => $bill->availability()]);
@@ -230,13 +232,28 @@ try {
             if ($repo->countStaged($sid) >= TC_SESSION_ITEM_LIMIT) {
                 tc_fail('This batch is full (' . TC_SESSION_ITEM_LIMIT . ' items). Commit it and start another.', 409);
             }
-            $data = (string)($in['image'] ?? '');
-            if (strncmp($data, 'data:', 5) === 0) {
-                $data = substr($data, (int)strpos($data, ',') + 1);
+            $sent = isset($in['images']) && is_array($in['images']) ? array_values($in['images']) : [$in['image'] ?? ''];
+            $max = $def['photo_identify'] ? Kinds::PHOTO_MAX : 1;
+            if (count($sent) > $max) {
+                tc_fail($max === 1 ? 'Send one photo of the label.' : 'Send at most ' . $max . ' photos of one thing.', 400);
             }
-            $bytes = base64_decode($data, true);
-            if ($bytes === false || $bytes === '') {
-                tc_fail('No photo came through. Try again.', 400);
+            $photos = [];
+            foreach ($sent as $data) {
+                $data = is_string($data) ? $data : '';
+                if (strncmp($data, 'data:', 5) === 0) {
+                    $data = substr($data, (int)strpos($data, ',') + 1);
+                }
+                $bytes = base64_decode($data, true);
+                if ($bytes === false || $bytes === '') {
+                    tc_fail('No photo came through. Try again.', 400);
+                }
+                $photos[] = $bytes;
+            }
+            $collection = '';
+            if ($def['photo_identify']) {
+                $st = $db->prepare('SELECT name FROM collections WHERE id = :c');
+                $st->execute([':c' => (int)$ctx['collection_id']]);
+                $collection = (string)$st->fetchColumn();
             }
             // The site's key read free (a private copy, or an admin) is capped per day.
             $reader = new LabelReader();
@@ -245,15 +262,21 @@ try {
                 if ($payer['mode'] === 'site' && !$bill->isAdmin()) {
                     LookupLimits::spendPhoto($db, (int)$ctx['user_id'], time());
                 }
-                $hold = $bill->hold($payer['mode'], (int)$ctx['collection_id']);
-                $r = $reader->read($bytes, $def, $payer['key']);
+                $hold = $bill->hold($payer['mode'], (int)$ctx['collection_id'], count($photos), $def['photo_identify']);
+                $r = $reader->read($photos, $def, $payer['key'], $collection);
+            } catch (ContentBlockedException $e) {
+                // Not charged, nothing kept; counted toward the day's pause, and logged for the site owner.
+                $bill->settle($hold, $reader->lastUsage, false, 'Blocked (' . $e->category . '): not charged');
+                LookupLimits::noteBlocked($db, (int)$ctx['user_id'], time());
+                error_log('[ThingCollector] blocked photo: user ' . (int)$ctx['user_id'] . ', collection ' . (int)$ctx['collection_id'] . ', ' . $e->category);
+                tc_fail($e->getMessage(), 422, null, ['blocked' => $e->category, 'photo' => $bill->availability()]);
             } catch (UpstreamException $e) {
                 if ($hold !== null) {
                     $bill->settle($hold, $reader->lastUsage, false); // an unusable answer is on the site
                 }
                 tc_fail($e->getMessage(), 502, $e, ['photo' => $bill->availability()]);
             }
-            $readable = $r['title'] !== '' || $r['details'] !== [];
+            $readable = $r['title'] !== '' || $r['details'] !== [] || $r['notes'] !== '';
             $charged = $bill->settle($hold, $reader->lastUsage, $readable);
 
             // The code under the label's barcode, if it reads like one this kind keeps.
@@ -269,11 +292,21 @@ try {
                     'manual:' . bin2hex(random_bytes(8)), 'typed', 'pending', 1);
             }
             $found = $r['title'] !== '';
+            $details = $r['details'];
+            if ($r['notes'] !== '') {
+                // Staged only: becomes the card's notes when the batch is added (commitSession).
+                $details[InventoryRepository::STAGED_NOTES] = $r['notes'];
+            }
+            if ($r['confidence'] !== '') {
+                $details[InventoryRepository::STAGED_CONFIDENCE] = $r['confidence'];
+            }
             $repo->resolveStaged($id, [
                 'status' => $found ? 'found' : 'not_found', 'match_source' => 'photo', 'identifier' => null,
                 'title' => $found ? $r['title'] : null, 'creator' => $r['creator'] !== '' ? $r['creator'] : null,
-                'year' => $r['year'], 'details' => $r['details'],
-                'message' => $found ? null : 'Couldn\'t read a ' . strtolower((string)$def['words']['title']) . ' on that label. Type it in to keep the rest.',
+                'year' => $r['year'], 'details' => $details,
+                'message' => $found ? null : ($def['photo_identify']
+                    ? 'Couldn\'t tell what that is. Give it a ' . strtolower((string)$def['words']['title']) . ' to keep it.'
+                    : 'Couldn\'t read a ' . strtolower((string)$def['words']['title']) . ' on that label. Type it in to keep the rest.'),
             ]);
             tc_respond(['ok' => true, 'merged' => (bool)$existing, 'paid_by' => $payer['mode'], 'charged_micros' => $charged,
                 'photo' => $bill->availability()] + tc_staged_out($repo->staged($id), $repo));

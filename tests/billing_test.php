@@ -16,7 +16,7 @@ define('TC_PHOTO_MARKUP', 0.40);
 define('TC_PHOTO_MODEL', 'claude-opus-5-5');
 define('TC_SECRET_KEY', str_repeat('s', 64));
 define('TC_ADMIN_EMAILS', ['Admin@Example.com']);
-foreach (['HttpClient', 'Kinds', 'Capture', 'LabelReader', 'Secrets', 'PhotoBilling'] as $c) {
+foreach (['HttpClient', 'Kinds', 'Capture', 'LabelReader', 'Secrets', 'PhotoBilling', 'LookupLimits'] as $c) {
     require_once "$app/src/$c.php";
 }
 
@@ -60,6 +60,7 @@ check(PhotoBilling::apiCost(['model' => 'claude-opus-5-5', 'usage' => ['input_to
     ]]]) === 10000 + 12500 + 15000, 'a fallback attempt is priced at its own model\'s rates');
 check(PhotoBilling::price('claude-nobody-1') === [10.0, 50.0], 'a model with no price is charged as the dearest listed');
 check(PhotoBilling::reserve() === (int)ceil((5000 * 4 + 4000 * 20) * 1.4), 'a photo holds the most it could cost: 14¢');
+check(PhotoBilling::reserve(4, true) === (int)ceil((4 * 5000 * 4 + 8000 * 20) * 1.4), 'four photos identified hold four photos\' input and the longer answer: 34¢');
 
 echo "Own keys\n";
 $enc = Secrets::encrypt('sk-ant-api03-secret', 1);

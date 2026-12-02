@@ -82,8 +82,35 @@ own history in *Account*. Costs come from a price table in `src/PhotoBilling.php
 or set `TC_MODEL_PRICES`, when Anthropic's prices change. `TC_PHOTO_MODEL` picks the model
 (default `claude-opus-5-5`).
 
-The phone shrinks each photo to about 1.5 megapixels before sending it. The app keeps only the
-fields read from it, not the photo. Other kinds can opt in with `photo_read` (see `kinds/README.md`).
+The phone shrinks each photo to about 1.5 megapixels before sending it. Other kinds can opt in
+with `photo_read` (see `kinds/README.md`).
+
+### Keeping photos on cards
+
+Beside the photo button is **Keep photos on the card**, on unless the person turns it off (the
+choice is remembered on that device). With it on, the photos read are saved with the card: the
+first becomes its cover in lists and on the card, and all of them show on the card, where anyone
+who can edit it can remove one. With it off, only what was read is kept, as before.
+
+- Only photos that passed the content check (below) are kept. A blocked photo is never written
+  to disk.
+- Every kept photo is re-encoded with PHP's GD extension (needed for keeping; without it the
+  checkbox doesn't appear). That strips anything hidden in the file, such as GPS location and
+  camera details, and caps it at 1568 px, plus a 480 px copy for lists.
+- Files go in a `photos` folder beside the database (`TC_DB_PATH`), so outside the web root on a
+  normal install. The folder also gets an `.htaccess` that refuses direct requests.
+  `api/photo.php` serves each photo only to people who can see its card: people in its
+  collection, and people its location is shared with. Anyone else gets "not found".
+- Each person may keep `TC_PHOTO_STORAGE_MB` of photos (200 unless set; 0 = no cap), counted
+  against whoever took them. A kept photo is usually 0.2-0.4 MB. Past the limit, the photos are
+  still read but not kept, and the person is told.
+- Removing a card, a batch, a collection or an account deletes its photos. Photos taken by
+  someone in a collection shared with them stay with that collection if they delete their
+  account, like the cards they added. The data download includes every kept photo, in a
+  `photos/` folder per collection.
+
+Back up the `photos` folder along with the database. The database's own upgrade backups don't
+include it.
 
 ### Identifying things from photos
 

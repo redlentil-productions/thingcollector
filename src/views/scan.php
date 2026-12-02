@@ -36,6 +36,10 @@
               <input type="file" accept="image/*" :capture="photoMax() > 1 ? null : 'environment'" :multiple="photoMax() > 1" @change="readPhoto($event)" :disabled="photo.busy">
             </label>
           </div>
+          <label class="keep-photos" x-show="photoReady() && me.keep_photos">
+            <input type="checkbox" :checked="photo.keep" @change="setKeepPhotos($event.target.checked)">
+            <span>Keep photos on the card</span>
+          </label>
           <p class="hint photo-why" x-show="photoOffered() && !me.photo.available"><span x-text="me.photo ? me.photo.reason : ''"></span>
             <button type="button" class="link" @click="toggleScan(); go('account')">Go to Account</button></p>
           <div class="targets">

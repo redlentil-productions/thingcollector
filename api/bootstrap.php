@@ -91,6 +91,9 @@ if (!defined('TC_PHOTO_READS_PER_DAY')) {
 if (!defined('TC_PHOTO_BLOCKS_PER_DAY')) {
     define('TC_PHOTO_BLOCKS_PER_DAY', 3); // blocked photos before photo reading pauses for the day
 }
+if (!defined('TC_PHOTO_STORAGE_MB')) {
+    define('TC_PHOTO_STORAGE_MB', 200); // photos one person may keep on cards; 0 = no cap
+}
 if (!defined('TC_PHOTO_BILLING')) {
     define('TC_PHOTO_BILLING', false); // false: the site's key is free to everyone, capped per day
 }
@@ -117,6 +120,7 @@ require_once __DIR__ . '/../src/LabelReader.php';
 require_once __DIR__ . '/../src/Swatch.php';
 require_once __DIR__ . '/../src/Secrets.php';
 require_once __DIR__ . '/../src/PhotoBilling.php';
+require_once __DIR__ . '/../src/Photos.php';
 require_once __DIR__ . '/../src/Sources/LookupSource.php';
 require_once __DIR__ . '/../src/Sources/LegoSource.php';
 require_once __DIR__ . '/../src/Sources/NoSource.php';
@@ -346,6 +350,8 @@ function tc_me(array $ctx, Accounts $acc): array
         'role' => $ctx['role'],
         // Whether "Read label from photo" works for them now (see PhotoBilling).
         'photo' => (new PhotoBilling(Database::connection(), (int)$ctx['user_id'], (string)$ctx['email']))->availability(),
+        // Whether photos read can also be kept on the card (see Photos).
+        'keep_photos' => Photos::available(),
         'kind' => $ctx['collection_id'] !== null ? Kinds::client($acc->collectionKind((int)$ctx['collection_id'])) : null,
         'kinds' => array_values(array_map(function ($d) {
             return ['kind' => $d['kind'], 'name' => $d['name'], 'blurb' => $d['blurb'], 'named' => $d['named']];
@@ -382,6 +388,7 @@ function tc_catalog_out(array $row): array
         'location_id' => $row['location_id'] !== null ? (int)$row['location_id'] : null,
         'location' => $row['location'] ?? null,
         'details' => (object)InventoryRepository::details($row['details']),
+        'photos' => Photos::forItem(Database::connection(), (int)$row['id']),
         'added_at' => $row['added_at'],
         'updated_at' => $row['updated_at'],
     ];

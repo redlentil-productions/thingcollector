@@ -23,7 +23,10 @@ define('TC_HTTP_TIMEOUT', 8);
 define('TC_USER_AGENT', 'ThingCollector/test');
 define('TC_SECRET_KEY', str_repeat('k', 40));
 define('TC_ADMIN_EMAILS', ['admin@example.com']);
-foreach (['HttpClient', 'LookupLimits', 'Kinds', 'Capture', 'LabelReader', 'Secrets', 'PhotoBilling', 'Swatch', 'InventoryRepository'] as $c) {
+$tmpDir = sys_get_temp_dir() . '/tc_photo_test_' . bin2hex(random_bytes(4));
+define('TC_DB_PATH', $tmpDir . '/tc.db'); // kept photos go in $tmpDir/photos
+define('TC_PHOTO_STORAGE_MB', 1);
+foreach (['HttpClient', 'LookupLimits', 'Kinds', 'Capture', 'LabelReader', 'Secrets', 'PhotoBilling', 'Swatch', 'InventoryRepository', 'Locations', 'Photos'] as $c) {
     require_once "$app/src/$c.php";
 }
 
@@ -205,6 +208,70 @@ $repo->commitSession($sid, null);
 $card = $db->query("SELECT notes, details FROM items WHERE collection_id = 7")->fetch(PDO::FETCH_ASSOC);
 check($card['notes'] === "Finish: Cherry sunburst\nSerial number: 190012345" && $card['details'] === '{}',
     'what the photos showed becomes the card\'s notes; the staging keys don\'t stay in its details');
+
+echo "Keeping photos\n";
+$db->exec("INSERT INTO users (id, google_sub, email) VALUES (5, 's5', 'owner@example.com'), (6, 's6', 'friend@example.com'), (8, 's8', 'stranger@example.com')");
+$db->exec("INSERT INTO collection_members (collection_id, email, user_id, role) VALUES (7, 'owner@example.com', 5, 'owner')");
+// A big photo with a hidden comment, as a phone might send it.
+$big = imagecreatetruecolor(3000, 2000);
+imagefill($big, 0, 0, imagecolorallocate($big, 120, 60, 30));
+ob_start();
+imagejpeg($big, null, 90);
+$bigJpeg = (string)ob_get_clean();
+$bigJpeg = substr($bigJpeg, 0, 2) . "\xFF\xFE\x00\x10GPS 51.5,-0.12\x00" . substr($bigJpeg, 2); // a COM segment
+$enc = Photos::encode($bigJpeg);
+$thumbSize = getimagesizefromstring($enc['thumb']);
+check($enc['width'] === 1568 && $enc['height'] === 1045 && $thumbSize[0] === 480 && strpos($enc['full'], 'GPS') === false,
+    'a photo is re-encoded: no bigger than 1568 px, a 480 px copy, nothing hidden in the file kept');
+check(Photos::encode('not a photo') === null, 'something that isn\'t a photo is never kept');
+
+$sid = $repo->startSession(null);
+$staged = $repo->insertStaged($sid, 'Fender Stratocaster', 'identifier', 'manual:strat', 'typed', 'pending', 1);
+$kept = Photos::keep($db, 7, 5, $staged, [$png, $bigJpeg]);
+check(count($kept['ids']) === 2 && $kept['note'] === null && is_file(Photos::path((string)$db->query('SELECT file FROM photos LIMIT 1')->fetchColumn(), true)),
+    'two photos kept for a batch row, each with its small copy');
+check(is_file(Photos::dir() . '/.htaccess'), 'the photos folder refuses to be served directly');
+$repo->resolveStaged($staged, ['status' => 'found', 'match_source' => 'photo', 'title' => 'Fender Stratocaster', 'image_url' => Photos::url($kept['ids'][0])]);
+$repo->commitSession($sid, null);
+$itemId = (int)$db->query("SELECT id FROM items WHERE title = 'Fender Stratocaster'")->fetchColumn();
+$photosOn = Photos::forItem($db, $itemId);
+check(array_column($photosOn, 'id') === $kept['ids'] && $db->query("SELECT image_url FROM items WHERE id = $itemId")->fetchColumn() === Photos::url($kept['ids'][0]),
+    'adding the batch moves them to the card; the first is its cover');
+
+$row = Photos::get($db, $kept['ids'][0]);
+check(Photos::canView($db, 5, $row) && !Photos::canView($db, 8, $row), 'people in the collection see them; a stranger doesn\'t');
+$db->exec("INSERT INTO locations (id, owner_user_id, name) VALUES (40, 5, 'Studio')");
+$db->exec("INSERT INTO location_members (location_id, email, user_id) VALUES (40, 'friend@example.com', 6)");
+check(!Photos::canView($db, 6, $row), 'someone a place is shared with doesn\'t, while the card isn\'t there');
+$db->exec("UPDATE items SET location_id = 40 WHERE id = $itemId");
+check(Photos::canView($db, 6, Photos::get($db, $kept['ids'][0])), '...and does once it is, like the card itself');
+
+check(Photos::delete($db, $kept['ids'][0], 7) && !Photos::delete($db, $kept['ids'][1], 99)
+    && $db->query("SELECT image_url FROM items WHERE id = $itemId")->fetchColumn() === Photos::url($kept['ids'][1]),
+    'removing the cover photo makes the next one the cover; another collection can\'t remove it');
+
+// Quota: 1 MB here. Fill it, then the next photos aren't kept, and say why.
+$noise = imagecreatetruecolor(1568, 1568);
+for ($y = 0; $y < 1568; $y += 2) { for ($x = 0; $x < 1568; $x += 2) { imagesetpixel($noise, $x, $y, random_int(0, 0xFFFFFF)); } }
+ob_start();
+imagejpeg($noise, null, 95);
+$noisy = (string)ob_get_clean();
+$sid2 = $repo->startSession(null);
+$staged2 = $repo->insertStaged($sid2, 'Noise', 'identifier', 'manual:noise', 'typed', 'pending', 1);
+$k2 = Photos::keep($db, 7, 5, $staged2, [$noisy, $noisy, $noisy]);
+check(count($k2['ids']) < 3 && strpos((string)$k2['note'], '1 MB of kept photos') !== false && Photos::usedBytes($db, 5) <= 1048576,
+    'past someone\'s storage allowance, photos aren\'t kept, and they\'re told');
+
+// Discarding the batch, or removing the card, leaves nothing behind once swept.
+$repo->discardSession($sid2);
+$db->exec('PRAGMA foreign_keys = ON');
+$repo->deleteItem($itemId);
+$files = glob(Photos::dir() . '/*.jpg');
+check(Photos::sweep($db, time() + 3600) === count($files) && (int)$db->query('SELECT COUNT(*) FROM photos')->fetchColumn() === 0
+    && glob(Photos::dir() . '/*.jpg') === [], 'a discarded batch\'s photos and a removed card\'s photos are deleted');
+@unlink(Photos::dir() . '/.htaccess');
+@rmdir(Photos::dir());
+@rmdir($tmpDir);
 
 echo "Pausing after blocked photos\n";
 define('TC_PHOTO_BLOCKS_PER_DAY', 3);

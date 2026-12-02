@@ -58,6 +58,7 @@ try {
             $in = tc_body();
             $item = $openItem($in['item_id'] ?? null);
             $repo->deleteStaged((int)$item['id']);
+            Photos::sweep(Database::connection()); // photos kept with it go too
             tc_respond(['ok' => true]);
 
         case 'assign':
@@ -112,7 +113,8 @@ try {
                 }
                 // Details already on the staged card (read from a photo) stay with it.
                 $rec = ['identifier' => $identifier, 'title' => $name, 'creator' => $creator !== '' ? $creator : null,
-                        'year' => $year, 'details' => $identifier === null ? InventoryRepository::details($item['details']) : []];
+                        'year' => $year, 'details' => $identifier === null ? InventoryRepository::details($item['details']) : [],
+                        'image_url' => $identifier === null ? $item['image_url'] : null];
                 $matchSource = 'manual';
             }
 
@@ -291,6 +293,12 @@ try {
                 $id = $repo->insertStaged($sid, $r['title'] !== '' ? $r['title'] : 'Photo', 'identifier',
                     'manual:' . bin2hex(random_bytes(8)), 'typed', 'pending', 1);
             }
+            // Keep the photos with the card if asked (on by default in the page). Only photos
+            // that passed the content check get this far; a blocked one is never written.
+            $kept = ['ids' => [], 'note' => null];
+            if (!empty($in['keep'])) {
+                $kept = Photos::keep($db, (int)$ctx['collection_id'], (int)$ctx['user_id'], $id, $photos);
+            }
             $found = $r['title'] !== '';
             $details = $r['details'];
             if ($r['notes'] !== '') {
@@ -304,11 +312,13 @@ try {
                 'status' => $found ? 'found' : 'not_found', 'match_source' => 'photo', 'identifier' => null,
                 'title' => $found ? $r['title'] : null, 'creator' => $r['creator'] !== '' ? $r['creator'] : null,
                 'year' => $r['year'], 'details' => $details,
+                'image_url' => $kept['ids'] ? Photos::url($kept['ids'][0]) : ($existing['image_url'] ?? null),
                 'message' => $found ? null : ($def['photo_identify']
                     ? 'Couldn\'t tell what that is. Give it a ' . strtolower((string)$def['words']['title']) . ' to keep it.'
                     : 'Couldn\'t read a ' . strtolower((string)$def['words']['title']) . ' on that label. Type it in to keep the rest.'),
             ]);
             tc_respond(['ok' => true, 'merged' => (bool)$existing, 'paid_by' => $payer['mode'], 'charged_micros' => $charged,
+                'kept' => count($kept['ids']), 'kept_note' => $kept['note'],
                 'photo' => $bill->availability()] + tc_staged_out($repo->staged($id), $repo));
 
         case 'commit':
@@ -333,6 +343,7 @@ try {
             } catch (Throwable $e) {
                 tc_fail('Commit failed and was rolled back. Nothing was saved.', 500, $e);
             }
+            Photos::sweep(Database::connection()); // photos of rows that weren't added
             tc_respond(['ok' => true] + $result);
 
         case 'discard':
@@ -342,6 +353,7 @@ try {
             if ($sid === null || !$repo->discardSession($sid)) {
                 tc_fail('That batch is closed.', 404);
             }
+            Photos::sweep(Database::connection());
             tc_respond(['ok' => true]);
 
         default:

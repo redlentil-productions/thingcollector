@@ -135,7 +135,7 @@ $out = openWithApp($path);
 check($out === 'opened', 'the app opens the database and upgrades it' . ($out === 'opened' ? '' : ": $out"));
 
 $db = db($path);
-check((int)val($db, 'PRAGMA user_version') === 6, 'schema version is 6');
+check((int)val($db, 'PRAGMA user_version') === 7, 'schema version is 7');
 $t = tables($db);
 foreach (['items', 'lookup_cache', 'lego_themes', 'barcode_map', 'capture_items'] as $want) {
     check(in_array($want, $t, true), "table $want exists");
@@ -261,7 +261,7 @@ echo "Fresh install\n";
 $fresh = $tmp . '/fresh.db';
 $out = openWithApp($fresh);
 $db = db($fresh);
-check($out === 'opened' && (int)val($db, 'PRAGMA user_version') === 6, 'a new database starts at version 6');
+check($out === 'opened' && (int)val($db, 'PRAGMA user_version') === 7, 'a new database starts at version 7');
 check(in_array('location_members', tables($db), true) && in_array('location_suggestions', tables($db), true), 'with the tables for sharing locations and suggestions');
 check(in_array('items', tables($db), true) && !in_array('sets', tables($db), true), 'with items and no sets table');
 check(glob($tmp . '/fresh.v*-backup-*.db') === [], 'and no backup, since there was nothing to keep');
@@ -284,10 +284,11 @@ $before4 = $v4->query('SELECT id, owner_user_id, collection_id, name, note FROM 
 $v4 = null;
 $out = openWithApp($p4);
 $db = db($p4);
-check($out === 'opened' && (int)val($db, 'PRAGMA user_version') === 6, 'the app upgrades it to version 6' . ($out === 'opened' ? '' : ": $out"));
+check($out === 'opened' && (int)val($db, 'PRAGMA user_version') === 7, 'the app upgrades it to version 7' . ($out === 'opened' ? '' : ": $out"));
 check($db->query('SELECT id, owner_user_id, collection_id, name, note FROM locations ORDER BY id')->fetchAll() === $before4
     && (int)val($db, 'SELECT COUNT(*) FROM locations WHERE parent_id IS NOT NULL') === 0, 'every location is kept, at the top level');
 check((int)val($db, 'SELECT location_id FROM items WHERE id = 1') === 1, 'things stay where they were');
+check((int)val($db, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'photos'") === 1, 'and it gets the table for photos kept on cards');
 check((int)val($db, 'SELECT COUNT(*) FROM location_members') === 0, 'nobody gains access to anyone\'s locations');
 $db->exec("INSERT INTO locations (owner_user_id, parent_id, name) VALUES (1, 2, 'Shelf')");
 check(true, 'the same name is fine inside another place');

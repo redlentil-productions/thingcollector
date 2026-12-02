@@ -235,6 +235,10 @@ final class InventoryRepository
                   WHERE id = :id'
             );
 
+            $movePhotos = $this->db->prepare('UPDATE photos SET item_id = :i WHERE capture_item_id = :s AND item_id IS NULL');
+            $cover = $this->db->prepare("UPDATE items SET image_url = (SELECT 'api/photo.php?id=' || id || '&size=thumb' FROM photos
+                    WHERE item_id = :i ORDER BY position, id LIMIT 1) WHERE id = :i AND image_url IS NULL");
+
             $added = 0; $updated = 0; $skipped = 0; $ids = [];
             $seen = []; // merge two staged rows that resolved to the same item
             foreach ($rows as $r) {
@@ -281,6 +285,12 @@ final class InventoryRepository
                 }
                 $seen[$id] = true;
                 $ids[] = $id;
+                // Photos kept with the batch row move to the card (src/Photos.php); the
+                // first becomes its cover if it has none.
+                $movePhotos->execute([':i' => $id, ':s' => (int)$r['id']]);
+                if ($movePhotos->rowCount() > 0) {
+                    $cover->execute([':i' => $id]);
+                }
             }
 
             $st = $this->db->prepare(

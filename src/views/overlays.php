@@ -310,6 +310,15 @@
               <p class="hint" x-show="!detail.can_edit" x-text="'You can see this because it’s in a place shared with you. Only people in ' + (detail.collection_name || 'its collection') + ' can change it.'"></p>
             </div>
           </div>
+          <!-- Photos kept from "Identify from photos" / "Read label from photo" (src/Photos.php). -->
+          <ul class="cc-photos" x-show="(detail.photos || []).length" aria-label="Photos">
+            <template x-for="(p, i) in detail.photos || []" :key="p.id">
+              <li>
+                <a :href="p.full_url" target="_blank" rel="noopener" :aria-label="'Photo ' + (i + 1) + ', full size'"><img :src="p.url" alt="" loading="lazy"></a>
+                <button type="button" class="link" x-show="detail.can_edit" @click="removePhoto(p)" :aria-label="'Remove photo ' + (i + 1)">Remove</button>
+              </li>
+            </template>
+          </ul>
           <form class="cc-edit" x-show="detail.can_edit" @submit.prevent="saveItem()">
             <template x-if="detail.def.manual && !detail.identifier">
               <div class="form-wide">

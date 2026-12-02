@@ -30,9 +30,24 @@ try {
             ];
             $used = [];
             foreach ($acc->memberships($uid) as $c) {
-                $file = 'collections/' . tc_zip_name($c['name'], $c['id'], $used) . '.csv';
+                $base = tc_zip_name($c['name'], $c['id'], $used);
+                $file = 'collections/' . $base . '.csv';
                 $e = (new InventoryRepository($db, $c['id']))->export();
                 $zip->addFromString($file, tc_csv($e['header'], $e['rows']));
+                // Photos kept on its cards: "photos/Guitars/Gibson Les Paul Standard 14-1.jpg".
+                $ph = $db->prepare('SELECT p.file, p.item_id, i.title FROM photos p JOIN items i ON i.id = p.item_id
+                    WHERE p.collection_id = :c ORDER BY p.item_id, p.position, p.id');
+                $ph->execute([':c' => $c['id']]);
+                $n = [];
+                foreach ($ph->fetchAll() as $p) {
+                    $path = Photos::path((string)$p['file'], false);
+                    if (is_file($path)) {
+                        $k = (int)$p['item_id'];
+                        $n[$k] = ($n[$k] ?? 0) + 1;
+                        $none = [];
+                        $zip->addFile($path, 'photos/' . $base . '/' . tc_zip_name((string)$p['title'] . ' ' . $k . '-' . $n[$k], $k, $none) . '.jpg');
+                    }
+                }
                 $entry = ['name' => $c['name'], 'kind' => $c['kind'], 'role' => $c['role'], 'items' => $c['item_count'], 'file' => $file];
                 if ($c['role'] === 'owner') {
                     $entry['shared_with'] = array_values(array_map(function ($m) {
@@ -57,8 +72,9 @@ try {
             $zip->addFromString('account.json', json_encode($summary, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
             $zip->addFromString('README.txt', "Everything Thing Collector holds for " . $user['email'] . ", exported " . $summary['exported_at'] . ".\n\n"
                 . "collections/  one spreadsheet (CSV) per collection you own or that is shared with you\n"
+                . "photos/  photos kept on cards, one folder per collection, named after the card and its number\n"
                 . "locations.csv  your locations\n"
-                . "photo-credit.csv  label photos you read, what each cost, and credit added (your API key, if saved, is not included)\n"
+                . "photo-credit.csv  photos you read, what each cost, and credit added (your API key, if saved, is not included)\n"
                 . "account.json  your account, and who each of your collections is shared with\n"
                 . "(locations.csv says which place each one is inside, and who each place is shared with.)\n");
             $zip->close();
@@ -139,6 +155,7 @@ try {
                 tc_fail('Type your email address exactly to delete your account.', 400);
             }
             $acc->deleteAccount((int)$ctx['user_id'], (string)$ctx['email']);
+            Photos::sweep($db); // photos on the cards of the collections they owned
             Accounts::clearCookies();
             tc_respond(['ok' => true]);
 

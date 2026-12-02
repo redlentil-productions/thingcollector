@@ -2,7 +2,8 @@
 /**
  * A stand-in for POST /v1/messages, for tests/photo_test.php (run with php -S).
  * Records the request, then answers like the API would for the paint label in the
- * test: the photo's bytes pick the case (REFUSE, E401, E529, otherwise a reading).
+ * test: the photo's bytes pick the case (REFUSE, E401, E529, WEAPON, otherwise a reading).
+ * Several photos with a collection name (an "Anything else" collection) come back as a guitar.
  */
 $raw = (string)file_get_contents('php://input');
 $body = json_decode($raw, true) ?: [];
@@ -38,7 +39,22 @@ if (strpos($photo, 'REFUSE') !== false) {
         'stop_details' => ['type' => 'refusal', 'category' => null, 'explanation' => null]]);
     return;
 }
-$answer = [
+if (strpos($photo, 'WEAPON') !== false) {
+    $answer = ['content' => ['category' => 'weapons'], 'title' => '', 'creator' => '', 'year' => '', 'code' => '', 'details' => []];
+} elseif (strpos($photo, 'NOVERDICT') !== false) {
+    $answer = ['title' => 'Something', 'creator' => '', 'year' => '', 'code' => '', 'details' => []];
+} elseif (strpos(json_encode($body['messages'][0]['content']), 'Identify this') !== false) {
+    $answer = [
+        'content' => ['category' => 'ok'], 'title' => 'Gibson Les Paul Standard', 'creator' => 'Gibson', 'year' => '2019', 'code' => '',
+        'details' => [], 'confidence' => 'likely',
+        'facts' => [
+            ['label' => 'Finish', 'value' => 'Heritage Cherry Sunburst'], ['label' => 'Pickups', 'value' => 'Two humbuckers'],
+            ['label' => 'Serial number', 'value' => '190012345'], ['label' => '', 'value' => 'dropped: no label'],
+        ],
+    ];
+}
+$answer = $answer ?? [
+    'content' => ['category' => 'ok'],
     'title' => 'Custom Color Match 2', 'creator' => '', 'year' => '', 'code' => '620126013120',
     'details' => [
         'color_id' => 'CMC26-944557', 'sheen' => 'Eggshell', 'used_in' => '', 'product' => 'Color Sample Eggshell',

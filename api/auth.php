@@ -157,6 +157,7 @@ try {
                 tc_fail('Type the collection\'s name exactly to delete it.', 400);
             }
             $acc->deleteCollection($cid);
+            Photos::sweep(Database::connection()); // its kept photos
             tc_respond(['ok' => true]);
 
         case 'create_collection':

@@ -63,6 +63,13 @@ final class InventoryRepository
         return is_array($d) ? $d : [];
     }
 
+    /**
+     * Staged-only keys in a batch row's details (a photo identified on a photo_identify kind):
+     * what it saw, which becomes the card's notes, and how sure it was. Taken out on commit.
+     */
+    const STAGED_NOTES = '_notes';
+    const STAGED_CONFIDENCE = '_confidence';
+
     private static function detailsJson(array $d): string
     {
         return $d ? json_encode($d, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : '{}';
@@ -217,8 +224,8 @@ final class InventoryRepository
             $find = $this->db->prepare('SELECT id FROM items WHERE identifier = :n AND collection_id = :c');
             $ins = $this->db->prepare(
                 'INSERT INTO items (collection_id, kind, identifier, title, creator, year, image_url, barcode, details,
-                                    quantity, location_id, session_id)
-                 VALUES (:c, :kind, :n, :title, :cr, :y, :img, :bc, :d, :q, :loc, :s)'
+                                    notes, quantity, location_id, session_id)
+                 VALUES (:c, :kind, :n, :title, :cr, :y, :img, :bc, :d, :notes, :q, :loc, :s)'
             );
             $upd = $this->db->prepare(
                 'UPDATE items SET quantity = quantity + :q,
@@ -227,6 +234,10 @@ final class InventoryRepository
                         updated_at = :now
                   WHERE id = :id'
             );
+
+            $movePhotos = $this->db->prepare('UPDATE photos SET item_id = :i WHERE capture_item_id = :s AND item_id IS NULL');
+            $cover = $this->db->prepare("UPDATE items SET image_url = (SELECT 'api/photo.php?id=' || id || '&size=thumb' FROM photos
+                    WHERE item_id = :i ORDER BY position, id LIMIT 1) WHERE id = :i AND image_url IS NULL");
 
             $added = 0; $updated = 0; $skipped = 0; $ids = [];
             $seen = []; // merge two staged rows that resolved to the same item
@@ -252,10 +263,13 @@ final class InventoryRepository
                 }
                 if ($existing === false) {
                     if ($qty < 1) { $skipped++; continue; }
+                    $details = self::details((string)$r['details']);
+                    $notes = isset($details[self::STAGED_NOTES]) ? mb_substr((string)$details[self::STAGED_NOTES], 0, 1000) : null;
+                    unset($details[self::STAGED_NOTES], $details[self::STAGED_CONFIDENCE]);
                     $ins->execute([
                         ':c' => $this->cid, ':kind' => $r['kind'], ':n' => $r['identifier'],
                         ':title' => $r['title'] ?: $r['identifier'], ':cr' => $r['creator'], ':y' => $r['year'],
-                        ':img' => $r['image_url'], ':bc' => $barcode, ':d' => $r['details'] ?: '{}', ':q' => $qty,
+                        ':img' => $r['image_url'], ':bc' => $barcode, ':d' => self::detailsJson($details), ':notes' => $notes, ':q' => $qty,
                         ':loc' => $locationId, ':s' => $sessionId,
                     ]);
                     $id = (int)$this->db->lastInsertId();
@@ -271,6 +285,12 @@ final class InventoryRepository
                 }
                 $seen[$id] = true;
                 $ids[] = $id;
+                // Photos kept with the batch row move to the card (src/Photos.php); the
+                // first becomes its cover if it has none.
+                $movePhotos->execute([':i' => $id, ':s' => (int)$r['id']]);
+                if ($movePhotos->rowCount() > 0) {
+                    $cover->execute([':i' => $id]);
+                }
             }
 
             $st = $this->db->prepare(

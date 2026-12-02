@@ -3,7 +3,7 @@
 final class Database
 {
     /** Bump when the schema changes, and add a migrateToVn() step. */
-    const SCHEMA_VERSION = 6;
+    const SCHEMA_VERSION = 7;
 
     /** @var PDO|null */
     private static $pdo = null;

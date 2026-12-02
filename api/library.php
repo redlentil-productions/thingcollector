@@ -122,7 +122,20 @@ try {
             if ($id === null || !$repo->deleteItem($id)) {
                 tc_fail('That isn\'t in the inventory.', 404);
             }
+            Photos::sweep(Database::connection()); // its photos go with it
             tc_respond(['ok' => true]);
+
+        case 'delete_photo':
+            // Take one kept photo off a card in this collection.
+            tc_require_method('POST');
+            $in = tc_body();
+            $pid = tc_id($in['photo_id'] ?? null);
+            if ($pid === null || !Photos::delete(Database::connection(), $pid, (int)$ctx['collection_id'])) {
+                tc_fail('That photo is already gone.', 404);
+            }
+            $iid = tc_id($in['item_id'] ?? null);
+            $item = $iid !== null ? $repo->getItem($iid) : null;
+            tc_respond(['ok' => true, 'item' => $item ? tc_catalog_out($item) : null]);
 
         case 'export':
             // CSV download of the whole inventory. Not JSON, so it doesn't use the helper.

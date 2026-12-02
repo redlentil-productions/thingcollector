@@ -18,6 +18,8 @@ final class Kinds
     const BUILTIN_SORTS = ['recent', 'number', 'name', 'year'];
     /** Store-label barcode formats a hand-filled kind may also scan (BarcodeDetector names). */
     const SCAN_CODES = ['code_128', 'code_39'];
+    /** Most photos of one thing a photo_identify kind reads together. */
+    const PHOTO_MAX = 4;
 
     /** @return array<string,array> */
     public static function all(): array
@@ -189,6 +191,8 @@ final class Kinds
             'scan_codes' => $def['scan_codes'],
             // Only offered when the site has a key, or lets people save their own (see PhotoBilling).
             'photo_first' => $def['photo_first'],
+            // Several photos of the thing itself, not one of a label (LabelReader::MAX_PHOTOS).
+            'photo_max' => $def['photo_identify'] ? self::PHOTO_MAX : 1,
             'photo_read' => $def['photo_read'] && ((defined('TC_ANTHROPIC_KEY') && is_string(TC_ANTHROPIC_KEY) && TC_ANTHROPIC_KEY !== '')
                 || (defined('TC_SECRET_KEY') && is_string(TC_SECRET_KEY) && strlen(TC_SECRET_KEY) >= 32)),
         ];
@@ -233,6 +237,8 @@ final class Kinds
             'bad_identifier' => 'Enter a number this kind can look up.',
             'not_in_source' => '{id} wasn\'t found. Add a name to keep it anyway.',
             'merged' => 'That is already in this batch, so the two were combined.',
+            'photo_action' => !empty($def['photo_identify']) ? 'Identify from photos' : 'Read label from photo',
+            'photo_busy' => !empty($def['photo_identify']) ? 'Looking at the photos…' : 'Reading the label…',
         ];
         $fields = [];
         foreach ($def['fields'] ?? [] as $f) {
@@ -275,6 +281,7 @@ final class Kinds
             'scan_codes' => array_values(array_intersect(self::SCAN_CODES, (array)($def['scan_codes'] ?? []))),
             'photo_read' => !empty($def['photo_read']) && !empty($def['manual']),
             'photo_first' => !empty($def['photo_first']) && !empty($def['photo_read']) && !empty($def['manual']),
+            'photo_identify' => !empty($def['photo_identify']) && !empty($def['photo_read']) && !empty($def['manual']),
             'photo_hint' => isset($def['photo_hint']) ? (string)$def['photo_hint'] : null,
             'photo_hints' => array_intersect_key((array)($def['photo_hints'] ?? []), ['title' => 1, 'creator' => 1, 'year' => 1]),
         ];
@@ -352,6 +359,9 @@ final class Kinds
         }
         if (!empty($def['photo_first']) && empty($def['photo_read'])) {
             $p[] = 'photo_first needs photo_read => true';
+        }
+        if (!empty($def['photo_identify']) && empty($def['photo_read'])) {
+            $p[] = 'photo_identify needs photo_read => true';
         }
         if (!empty($def['photo_read']) && empty($def['manual'])) {
             $p[] = 'photo_read fills in cards by hand, so it needs manual => true';

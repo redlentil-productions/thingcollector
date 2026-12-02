@@ -1,8 +1,8 @@
--- Thing Collector schema, version 6 (any kind of collection; nested locations that can be shared;
--- people's own API keys and photo credit).
+-- Thing Collector schema, version 7 (any kind of collection; nested locations that can be shared;
+-- people's own API keys and photo credit; photos kept on cards).
 -- Every statement is IF NOT EXISTS, so re-running is harmless.
 -- Older databases are upgraded by Database::migrateToV2() .. migrateToV5() before this runs.
--- Version 6 only adds tables (user_api_keys, credit_ledger), so it needs no migration step.
+-- Versions 6 and 7 only add tables (user_api_keys, credit_ledger; photos), so they need no migration step.
 
 -- ---------------------------------------------------------------- accounts
 
@@ -257,3 +257,25 @@ CREATE TABLE IF NOT EXISTS credit_ledger (
     created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS idx_credit_ledger_user ON credit_ledger(user_id, id);
+
+-- Photos kept on cards (see src/Photos.php). The files are in a `photos` folder beside the
+-- database, named `file`.jpg and `file`.t.jpg (the small copy). A photo belongs to a batch
+-- row (capture_item_id) until the batch is added, then to the card (item_id). When neither
+-- is left, Photos::sweep() deletes the row and its files. `user_id` is who took it, for
+-- their storage allowance; `bytes` counts both copies.
+CREATE TABLE IF NOT EXISTS photos (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    collection_id    INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    item_id          INTEGER REFERENCES items(id) ON DELETE SET NULL,
+    capture_item_id  INTEGER REFERENCES capture_items(id) ON DELETE SET NULL,
+    user_id          INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    file             TEXT NOT NULL UNIQUE,
+    bytes            INTEGER NOT NULL DEFAULT 0,
+    width            INTEGER,
+    height           INTEGER,
+    position         INTEGER NOT NULL DEFAULT 0,
+    created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_photos_item ON photos(item_id);
+CREATE INDEX IF NOT EXISTS idx_photos_capture ON photos(capture_item_id);
+CREATE INDEX IF NOT EXISTS idx_photos_user ON photos(user_id);
